@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Boxes, Search, Plus, Download, X, Check, Loader2, Pencil, Trash2, Eye } from "lucide-react";
+import { Boxes, Search, Plus, Download, X, Check, Loader2, Pencil, Trash2, Eye, QrCode } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SoftCard } from "@/components/cards/soft-card";
 import { StatusBadge } from "@/components/badges/status-badge";
@@ -122,6 +122,9 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
               <Download className="h-4 w-4" /> 내보내기
             </Button>
             <AssetSheetLink url={sheetUrl} />
+            <Button variant="outline" size="sm" onClick={() => router.push("/assets/labels")}>
+              <QrCode className="h-4 w-4" /> QR 라벨
+            </Button>
             <Button size="sm" onClick={openCreate}><Plus className="h-4 w-4" /> 자산 등록</Button>
           </>
         }
