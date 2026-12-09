@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, Search, Plus, X, Check, Loader2, Undo2, Trash2, PackagePlus } from "lucide-react";
+import { ArrowLeftRight, Search, Plus, X, Check, Loader2, Undo2, Trash2, PackagePlus, Camera } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SoftCard } from "@/components/cards/soft-card";
 import { StatusBadge } from "@/components/badges/status-badge";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/form-controls";
 import { SignaturePad } from "@/components/ui/signature-pad";
+import { CameraScanner } from "@/components/ui/camera-scanner";
 import { createLoansAction, returnLoanAction, returnLoansAction, deleteLoanAction } from "@/app/loans/actions";
 import { todayKst } from "@/lib/diff";
 import type { LoanRow } from "@/lib/dummy";
@@ -63,7 +64,40 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
   const [checked, setChecked] = React.useState<Set<string>>(new Set());
   const [bulkBy, setBulkBy] = React.useState("");
 
+  // 카메라 QR 스캔: "off" | "lend"(대여 담기) | "return"(반납 선택)
+  const [scanMode, setScanMode] = React.useState<"off" | "lend" | "return">("off");
+
   const selectedKeys = React.useMemo(() => new Set(selected.map((a) => a.mgmtNo + "|" + a.itemName)), [selected]);
+  const assetByMgmt = React.useMemo(() => {
+    const m = new Map<string, AssetLite>();
+    for (const a of assets) if (a.mgmtNo) m.set(a.mgmtNo.trim(), a);
+    return m;
+  }, [assets]);
+  const activeLoanByMgmt = React.useMemo(() => {
+    const m = new Map<string, LoanRow>();
+    for (const l of loans) if (l.status !== "반납완료" && l.mgmtNo && !m.has(l.mgmtNo.trim())) m.set(l.mgmtNo.trim(), l);
+    return m;
+  }, [loans]);
+
+  /** 대여 스캔: 관리번호 QR → 선택 목록에 담기. */
+  function scanLend(code: string) {
+    const key = code.trim();
+    const a = assetByMgmt.get(key);
+    if (!a) return { ok: false, message: `미등록 관리번호: ${key.slice(0, 24)}` };
+    if (selectedKeys.has(a.mgmtNo + "|" + a.itemName)) return { ok: false, message: `이미 담김: ${a.itemName}` };
+    setSelected((s) => [...s, a]);
+    return { ok: true, message: `담음: ${a.itemName}` };
+  }
+  /** 반납 스캔: 관리번호 QR → 반납 대상 체크. */
+  function scanReturn(code: string) {
+    const key = code.trim();
+    const l = activeLoanByMgmt.get(key);
+    if (!l) return { ok: false, message: `대여중 아님: ${key.slice(0, 24)}` };
+    if (!l.id) return { ok: false, message: "식별자 없음(시트 연동 필요)" };
+    if (checked.has(l.id)) return { ok: false, message: `이미 선택: ${l.itemName}` };
+    setChecked((c) => { const n = new Set(c); n.add(l.id as string); return n; });
+    return { ok: true, message: `반납 선택: ${l.itemName}` };
+  }
   const pickResults = React.useMemo(() => {
     const q = pickQuery.trim().toLowerCase();
     const base = q
@@ -214,7 +248,12 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
           <form onSubmit={submitLoan} className="space-y-6">
             {/* ① 대여 물품 (다중) */}
             <section>
-              <SectionTitle n={1}>대여 물품 <span className="ml-1 text-xs font-normal text-muted-foreground">여러 개 선택 가능</span></SectionTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SectionTitle n={1}>대여 물품 <span className="ml-1 text-xs font-normal text-muted-foreground">여러 개 선택 가능</span></SectionTitle>
+                <Button type="button" variant="outline" size="sm" onClick={() => { setError(""); setScanMode("lend"); }}>
+                  <Camera className="h-4 w-4" /> 카메라 스캔
+                </Button>
+              </div>
               <div className="grid gap-4 lg:grid-cols-2">
                 <div>
                   <Field label="자산 검색" hint="클릭하면 아래 목록에 담깁니다">
@@ -342,6 +381,9 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
           <TabBtn k="returned" label="반납완료" n={counts.returned} />
           <TabBtn k="all" label="전체" n={counts.all} />
         </div>
+        <Button variant="outline" size="sm" onClick={() => { setError(""); setTab("active"); setScanMode("return"); }}>
+          <Camera className="h-4 w-4" /> 카메라 반납
+        </Button>
         <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="pl-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="학번·이름·품명·관리번호 검색" />
@@ -443,6 +485,17 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
           </table>
         </div>
       </SoftCard>
+
+      {scanMode !== "off" && (
+        <CameraScanner
+          title={scanMode === "lend" ? "대여 — QR 스캔" : "반납 — QR 스캔"}
+          hint={scanMode === "lend"
+            ? "자산 QR을 비추면 대여 목록에 담깁니다. 연속 스캔 가능."
+            : "대여 중인 자산 QR을 비추면 반납 대상으로 선택됩니다. 닫은 뒤 반납 확인자를 입력하세요."}
+          onScan={scanMode === "lend" ? scanLend : scanReturn}
+          onClose={() => setScanMode("off")}
+        />
+      )}
     </>
   );
 }
