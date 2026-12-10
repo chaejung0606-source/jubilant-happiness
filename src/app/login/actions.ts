@@ -25,6 +25,24 @@ export async function loginAction(username: string, password: string): Promise<{
   }
 }
 
+/** 열린계정(대여·반납) 바로 진입 — 비밀번호 없이 open 세션 발급. */
+export async function openEntryAction(): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const token = await signSession({ username: "대여반납", role: "open" });
+    const jar = await cookies();
+    jar.set(SESSION_COOKIE, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 30 * 86400,
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "진입에 실패했습니다." };
+  }
+}
+
 export async function logoutAction(): Promise<void> {
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
