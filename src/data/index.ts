@@ -14,9 +14,13 @@ export { sheetsConfigured };
  * 연결된 구글시트의 주소(새 탭 바로가기용). tab 을 주면 그 탭(#gid)으로 바로 연다.
  * 미설정·구버전 Code.gs·읽기 실패면 null — 화면은 설정 > 데이터 연동 안내로 대신한다.
  */
+// 바로가기 기본 시트 주소(환경변수 SHEETS_DOC_URL 로 덮어쓰기 가능, 배포 후엔 meta_ 가 우선).
+// 비밀 아님(접근 권한은 구글 공유 설정으로 통제됨).
+const DEFAULT_SHEET_URL = "https://docs.google.com/spreadsheets/d/1oU8t1o-9FPF51-GiEgWcWgs-J2c2-2mcz-iv-HQoe-M/edit";
+
 export async function getSheetUrl(tab?: SheetTab): Promise<string | null> {
   // 환경변수 폴백(SHEETS_DOC_URL): meta 미지원(구버전 Code.gs)이어도 바로가기 동작
-  const envRaw = (process.env.SHEETS_DOC_URL || "").trim();
+  const envRaw = (process.env.SHEETS_DOC_URL || DEFAULT_SHEET_URL).trim();
   const envUrl = /^https:\/\/docs\.google\.com\/spreadsheets\//.test(envRaw) ? envRaw.split("#")[0] : null;
 
   if (sheetsConfigured()) {
