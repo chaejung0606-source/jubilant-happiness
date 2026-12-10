@@ -225,14 +225,14 @@ export interface AccountInput {
 
 const ACCOUNTS_NOT_READY = "시트 연동이 아직 설정되지 않았습니다. 설정 > 데이터 연동을 참고하세요.";
 
-/** 계정 목록(비밀번호 제외). */
+/** 계정 목록(비밀번호 제외). 연동 전이면 더미, 연동됐으나 읽기 실패(예: accounts 탭 없음)면 빈 목록. */
 export async function getAccounts(): Promise<AccountRow[]> {
   if (!sheetsConfigured()) return ACCOUNTS;
   try {
     return (await sheetGet("accounts")).map(toAccountRow);
   } catch (e) {
-    console.warn("[data] getAccounts 폴백(더미):", e);
-    return ACCOUNTS;
+    console.warn("[data] getAccounts: accounts 탭 읽기 실패(미배포 가능):", e);
+    return [];
   }
 }
 

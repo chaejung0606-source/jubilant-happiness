@@ -30,6 +30,12 @@ export function AccountsManager({ accounts, connected }: { accounts: AccountRow[
   const [pwVal, setPwVal] = React.useState("");
   const [confirmId, setConfirmId] = React.useState("");
 
+  // 'unknown tab' 등 백엔드 에러를 안내로 변환
+  const friendly = (msg?: string) =>
+    msg && /unknown tab|탭/.test(msg)
+      ? "계정 저장은 Apps Script에 최신 Code.gs를 배포해야 합니다(accounts 탭 생성). 배포 후 다시 시도하세요."
+      : msg || "처리에 실패했습니다.";
+
   async function add(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -37,7 +43,7 @@ export function AccountsManager({ accounts, connected }: { accounts: AccountRow[
     setBusy("new");
     const r = await createAccountAction({ username, password, role, name });
     setBusy("");
-    if (!r.ok) { setError(r.error || "생성 실패"); return; }
+    if (!r.ok) { setError(friendly(r.error)); return; }
     setUsername(""); setPassword(""); setName(""); setRole("open");
     router.refresh();
   }
@@ -47,7 +53,7 @@ export function AccountsManager({ accounts, connected }: { accounts: AccountRow[
     setError(""); setBusy(a.id);
     const r = await updateAccountAction(a.id, { role: next });
     setBusy("");
-    if (!r.ok) { setError(r.error || "변경 실패"); return; }
+    if (!r.ok) { setError(friendly(r.error)); return; }
     router.refresh();
   }
 
@@ -56,7 +62,7 @@ export function AccountsManager({ accounts, connected }: { accounts: AccountRow[
     setError(""); setBusy(a.id);
     const r = await updateAccountAction(a.id, { password: pwVal });
     setBusy("");
-    if (!r.ok) { setError(r.error || "재설정 실패"); return; }
+    if (!r.ok) { setError(friendly(r.error)); return; }
     setPwId(""); setPwVal("");
     router.refresh();
   }
@@ -67,7 +73,7 @@ export function AccountsManager({ accounts, connected }: { accounts: AccountRow[
     const r = await deleteAccountAction(a.id);
     setBusy("");
     setConfirmId("");
-    if (!r.ok) { setError(r.error || "삭제 실패"); return; }
+    if (!r.ok) { setError(friendly(r.error)); return; }
     router.refresh();
   }
 
