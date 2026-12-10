@@ -15,10 +15,11 @@ export function AssetSheetLink({ url }: { url: string | null }) {
       </Button>
     );
   }
+  // 주소 미확보(meta 미배포·SHEETS_DOC_URL 미설정): 설정으로 안내
   return (
     <Button asChild variant="outline" size="sm">
-      <Link href="/settings" title="설정 > 데이터 연동에서 시트 연결 상태를 확인하세요">
-        <Sheet className="h-4 w-4" /> 구글시트 연결
+      <Link href="/settings" title="시트 주소를 아직 못 받았습니다 — 설정 > 데이터 연동 참고">
+        <Sheet className="h-4 w-4" /> 구글시트
       </Link>
     </Button>
   );

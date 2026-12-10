@@ -15,18 +15,24 @@ export { sheetsConfigured };
  * 미설정·구버전 Code.gs·읽기 실패면 null — 화면은 설정 > 데이터 연동 안내로 대신한다.
  */
 export async function getSheetUrl(tab?: SheetTab): Promise<string | null> {
-  if (!sheetsConfigured()) return null;
-  try {
-    const meta = await sheetMeta();
-    // 구글 문서 주소만 링크로 쓴다(응답이 오염돼도 임의 주소·javascript: 로 보내지 않도록)
-    if (!meta || !/^https:\/\/docs\.google\.com\//.test(meta.url)) return null;
-    const base = meta.url.split("#")[0];
-    const gid = tab ? meta.gids[tab] : undefined;
-    return Number.isInteger(gid) ? `${base}#gid=${gid}` : base;
-  } catch (e) {
-    console.warn("[data] getSheetUrl 실패:", e);
-    return null;
+  // 환경변수 폴백(SHEETS_DOC_URL): meta 미지원(구버전 Code.gs)이어도 바로가기 동작
+  const envRaw = (process.env.SHEETS_DOC_URL || "").trim();
+  const envUrl = /^https:\/\/docs\.google\.com\/spreadsheets\//.test(envRaw) ? envRaw.split("#")[0] : null;
+
+  if (sheetsConfigured()) {
+    try {
+      const meta = await sheetMeta();
+      // 구글 문서 주소만 링크로 쓴다(응답이 오염돼도 임의 주소·javascript: 로 보내지 않도록)
+      if (meta && /^https:\/\/docs\.google\.com\//.test(meta.url)) {
+        const base = meta.url.split("#")[0];
+        const gid = tab ? meta.gids[tab] : undefined;
+        return Number.isInteger(gid) ? `${base}#gid=${gid}` : base;
+      }
+    } catch (e) {
+      console.warn("[data] getSheetUrl meta 실패(환경변수 폴백 시도):", e);
+    }
   }
+  return envUrl; // meta 미지원/실패·미연동이면 환경변수 주소로
 }
 
 export async function getAssets(): Promise<AssetRow[]> {
