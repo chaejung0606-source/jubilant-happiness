@@ -114,8 +114,9 @@ export function won(n: number): string {
   return "₩" + n.toLocaleString("ko-KR");
 }
 
-// 계정 · 권한
-export type Role = "admin" | "manager" | "viewer";
+// 계정 · 권한 (역할 정의는 lib/roles.ts)
+export type { Role } from "@/lib/roles";
+import type { Role } from "@/lib/roles";
 export interface AccountRow {
   id?: string;
   username: string;

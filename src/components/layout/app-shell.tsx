@@ -2,14 +2,18 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
-import { NAV_ITEMS, isActive } from "@/lib/nav";
+import { usePathname, useRouter } from "next/navigation";
+import { Menu, X, LogOut } from "lucide-react";
+import { NAV_ITEMS, navForRole, isActive } from "@/lib/nav";
 import { APP_VERSION, APP_BUILD } from "@/lib/version";
+import { ROLE_LABELS, type Role } from "@/lib/roles";
+import { logoutAction } from "@/app/login/actions";
 import { cn } from "@/lib/utils";
 
+export interface ShellUser { username: string; role: Role }
+
 /** 사이드바 + 모바일 드로어를 갖춘 앱 셸. 데스크톱·태블릿 공용 반응형. */
-export function AppShell({ children, connected = false }: { children: React.ReactNode; connected?: boolean }) {
+export function AppShell({ children, connected = false, user }: { children: React.ReactNode; connected?: boolean; user?: ShellUser | null }) {
   const pathname = usePathname();
   const [open, setOpen] = React.useState(false);
 
@@ -18,12 +22,18 @@ export function AppShell({ children, connected = false }: { children: React.Reac
     setOpen(false);
   }, [pathname]);
 
+  // 로그인 화면은 셸 없이
+  if (pathname === "/login") return <>{children}</>;
+
+  const items = navForRole(user?.role);
+
   return (
     <div className="lg:grid lg:grid-cols-[264px_1fr]">
       {/* ── 데스크톱 고정 사이드바 ── */}
       <aside className="sticky top-0 hidden h-screen flex-col border-r border-black/[0.06] bg-card/70 px-4 py-5 lg:flex">
         <Brand />
-        <Nav pathname={pathname} />
+        <Nav pathname={pathname} items={items} />
+        <UserBox user={user} />
         <FooterNote connected={connected} />
       </aside>
 
@@ -61,7 +71,8 @@ export function AppShell({ children, connected = false }: { children: React.Reac
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <Nav pathname={pathname} />
+            <Nav pathname={pathname} items={items} />
+            <UserBox user={user} />
             <FooterNote connected={connected} />
           </aside>
         </div>
@@ -100,10 +111,10 @@ function BrandCompact() {
   );
 }
 
-function Nav({ pathname }: { pathname: string }) {
+function Nav({ pathname, items }: { pathname: string; items: typeof NAV_ITEMS }) {
   return (
     <nav className="flex flex-1 flex-col gap-1">
-      {NAV_ITEMS.map((item) => {
+      {items.map((item) => {
         const active = isActive(pathname, item.href);
         const Icon = item.icon;
         return (
@@ -123,6 +134,30 @@ function Nav({ pathname }: { pathname: string }) {
         );
       })}
     </nav>
+  );
+}
+
+function UserBox({ user }: { user?: ShellUser | null }) {
+  const router = useRouter();
+  const [busy, setBusy] = React.useState(false);
+  if (!user) return null;
+  const role = ROLE_LABELS[user.role] ?? ROLE_LABELS.open;
+  async function logout() {
+    setBusy(true);
+    await logoutAction();
+    router.replace("/login");
+    router.refresh();
+  }
+  return (
+    <div className="mt-3 flex items-center gap-2 rounded-2xl bg-card px-3 py-2 shadow-soft ring-1 ring-black/[0.04]">
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-semibold text-foreground">{user.username}</div>
+        <div className="truncate text-[11px] text-muted-foreground">{role.label} · {role.desc}</div>
+      </div>
+      <button onClick={logout} disabled={busy} className="grid h-8 w-8 place-items-center rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground" title="로그아웃">
+        <LogOut className="h-4 w-4" />
+      </button>
+    </div>
   );
 }
 

@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import "./globals.css";
 import { AppShell } from "@/components/layout/app-shell";
 import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
 import { sheetsConfigured } from "@/data";
+import { verifySession, SESSION_COOKIE } from "@/lib/session";
 
 export const metadata: Metadata = {
   title: "COSS자산관리",
@@ -21,11 +23,13 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const session = await verifySession(token);
   return (
     <html lang="ko">
       <body className="min-h-screen bg-background antialiased">
-        <AppShell connected={sheetsConfigured()}>{children}</AppShell>
+        <AppShell connected={sheetsConfigured()} user={session}>{children}</AppShell>
         <ServiceWorkerRegister />
       </body>
     </html>

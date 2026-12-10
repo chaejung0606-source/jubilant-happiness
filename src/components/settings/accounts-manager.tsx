@@ -8,22 +8,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, NativeSelect } from "@/components/ui/form-controls";
 import { createAccountAction, updateAccountAction, deleteAccountAction } from "@/app/settings/actions";
-import type { AccountRow, Role } from "@/lib/dummy";
+import type { AccountRow } from "@/lib/dummy";
+import { ROLE_LABELS, type Role } from "@/lib/roles";
 import type { Tone } from "@/lib/status";
 
 const ROLES: { value: Role; label: string; desc: string; tone: Tone }[] = [
-  { value: "admin", label: "관리자", desc: "전체 메뉴", tone: "mint" },
-  { value: "manager", label: "자산담당자", desc: "설정 제외", tone: "sky" },
-  { value: "viewer", label: "조회자", desc: "읽기 전용", tone: "slate" },
+  { value: "admin", label: ROLE_LABELS.admin.label, desc: ROLE_LABELS.admin.desc, tone: "mint" },
+  { value: "open", label: ROLE_LABELS.open.label, desc: ROLE_LABELS.open.desc, tone: "sky" },
 ];
-const roleMeta = (r: Role) => ROLES.find((x) => x.value === r) ?? ROLES[2];
+const roleMeta = (r: Role) => ROLES.find((x) => x.value === r) ?? ROLES[1];
 
 export function AccountsManager({ accounts, connected }: { accounts: AccountRow[]; connected: boolean }) {
   const router = useRouter();
   const [username, setUsername] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [name, setName] = React.useState("");
-  const [role, setRole] = React.useState<Role>("manager");
+  const [role, setRole] = React.useState<Role>("open");
   const [busy, setBusy] = React.useState("");
   const [error, setError] = React.useState("");
   const [pwId, setPwId] = React.useState("");
@@ -38,7 +38,7 @@ export function AccountsManager({ accounts, connected }: { accounts: AccountRow[
     const r = await createAccountAction({ username, password, role, name });
     setBusy("");
     if (!r.ok) { setError(r.error || "생성 실패"); return; }
-    setUsername(""); setPassword(""); setName(""); setRole("manager");
+    setUsername(""); setPassword(""); setName(""); setRole("open");
     router.refresh();
   }
 

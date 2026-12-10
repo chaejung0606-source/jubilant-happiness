@@ -6,6 +6,7 @@ import {
 } from "@/lib/dummy";
 import { sheetsConfigured, sheetGet, sheetWrite, sheetMeta, type SheetTab } from "@/server/sheets";
 import { toAssetRow, toLoanRow, toConsumableRow, toPromoRow, toAccountRow } from "./map";
+import { normRole } from "@/lib/roles";
 
 export { sheetsConfigured };
 
@@ -244,12 +245,11 @@ export async function getAccountByUsername(
   const rows = await sheetGet("accounts");
   const r = rows.find((x) => String(x.username ?? "").trim().toLowerCase() === u);
   if (!r) return null;
-  const role = String(r.role ?? "viewer");
   return {
     id: String(r.id ?? ""),
     username: String(r.username ?? ""),
     password: String(r.password ?? ""),
-    role: (role === "admin" || role === "manager" || role === "viewer" ? role : "viewer") as Role,
+    role: normRole(String(r.role ?? "")),
     name: String(r.name ?? ""),
   };
 }

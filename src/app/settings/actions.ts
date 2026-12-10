@@ -2,7 +2,7 @@
 
 import { getAccounts, createAccount, updateAccount, deleteAccount } from "@/data";
 import { hashPassword } from "@/lib/password";
-import type { Role } from "@/lib/dummy";
+import { normRole, type Role } from "@/lib/roles";
 import { revalidatePath } from "next/cache";
 import { revalidateTag } from "next/cache";
 
@@ -10,9 +10,6 @@ function revalidateAccounts() {
   revalidateTag("sheets");
   revalidatePath("/settings");
 }
-
-const ROLES: Role[] = ["admin", "manager", "viewer"];
-const normRole = (r: string): Role => (ROLES.includes(r as Role) ? (r as Role) : "viewer");
 
 export async function createAccountAction(input: {
   username: string; password: string; role: string; name: string;
