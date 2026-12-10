@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { UserPlus, Check, Loader2, Trash2, KeyRound, X } from "lucide-react";
+import { UserPlus, Check, Loader2, Trash2, KeyRound, X, Pencil } from "lucide-react";
 import { StatusBadge } from "@/components/badges/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,9 @@ export function AccountsManager({ accounts, connected }: { accounts: AccountRow[
   const [pwId, setPwId] = React.useState("");
   const [pwVal, setPwVal] = React.useState("");
   const [confirmId, setConfirmId] = React.useState("");
+  const [editId, setEditId] = React.useState("");
+  const [editUser, setEditUser] = React.useState("");
+  const [editName, setEditName] = React.useState("");
 
   // 'unknown tab' 등 백엔드 에러를 안내로 변환
   const friendly = (msg?: string) =>
@@ -64,6 +67,20 @@ export function AccountsManager({ accounts, connected }: { accounts: AccountRow[
     setBusy("");
     if (!r.ok) { setError(friendly(r.error)); return; }
     setPwId(""); setPwVal("");
+    router.refresh();
+  }
+
+  function startEdit(a: AccountRow) {
+    setError(""); setPwId(""); setConfirmId("");
+    setEditId(a.id || ""); setEditUser(a.username); setEditName(a.name || "");
+  }
+  async function saveEdit(a: AccountRow) {
+    if (!a.id || !editUser.trim()) { setError("아이디를 입력하세요."); return; }
+    setError(""); setBusy(a.id);
+    const r = await updateAccountAction(a.id, { username: editUser, name: editName });
+    setBusy("");
+    if (!r.ok) { setError(friendly(r.error)); return; }
+    setEditId("");
     router.refresh();
   }
 
@@ -127,7 +144,14 @@ export function AccountsManager({ accounts, connected }: { accounts: AccountRow[
                 {a.updatedAt && <div className="text-[11px] text-muted-foreground">수정 {a.updatedAt.slice(0, 10)}</div>}
               </div>
 
-              {pwId === a.id ? (
+              {editId === a.id ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Input autoFocus value={editUser} onChange={(e) => setEditUser(e.target.value)} placeholder="아이디" className="h-9 w-32" />
+                  <Input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="이름" className="h-9 w-28" />
+                  <Button size="sm" disabled={rowBusy} onClick={() => saveEdit(a)}>{rowBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}저장</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setEditId("")}><X className="h-4 w-4" /></Button>
+                </div>
+              ) : pwId === a.id ? (
                 <div className="flex items-center gap-1.5">
                   <Input autoFocus value={pwVal} onChange={(e) => setPwVal(e.target.value)} placeholder="새 비밀번호" className="h-9 w-40" />
                   <Button size="sm" disabled={rowBusy} onClick={() => resetPw(a)}>{rowBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}저장</Button>
@@ -151,6 +175,9 @@ export function AccountsManager({ accounts, connected }: { accounts: AccountRow[
                     {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                   </NativeSelect>
                   <StatusBadge label={meta.desc} tone={meta.tone} />
+                  <Button size="sm" variant="ghost" disabled={!a.id} onClick={() => startEdit(a)} title="아이디·이름 수정">
+                    <Pencil className="h-4 w-4" />
+                  </Button>
                   <Button size="sm" variant="ghost" disabled={!a.id} onClick={() => { setPwId(a.id || ""); setPwVal(""); setError(""); }} title="비밀번호 재설정">
                     <KeyRound className="h-4 w-4" />
                   </Button>

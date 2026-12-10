@@ -32,11 +32,20 @@ export async function createAccountAction(input: {
 }
 
 export async function updateAccountAction(id: string, input: {
-  role?: string; name?: string; password?: string;
+  username?: string; role?: string; name?: string; password?: string;
 }): Promise<{ ok: boolean; error?: string }> {
   try {
     if (!id) return { ok: false, error: "대상 계정이 없습니다." };
-    const patch: { role?: Role; name?: string; password?: string } = {};
+    const patch: { username?: string; role?: Role; name?: string; password?: string } = {};
+    if (input.username != null) {
+      const un = input.username.trim();
+      if (!un) return { ok: false, error: "아이디는 비울 수 없습니다." };
+      const accounts = await getAccounts();
+      if (accounts.some((a) => a.id !== id && a.username.toLowerCase() === un.toLowerCase())) {
+        return { ok: false, error: "이미 있는 아이디입니다." };
+      }
+      patch.username = un;
+    }
     if (input.role != null) patch.role = normRole(input.role);
     if (input.name != null) patch.name = input.name.trim();
     if (input.password) patch.password = hashPassword(input.password);
