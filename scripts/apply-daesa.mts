@@ -219,7 +219,8 @@ async function main() {
   }
 
   const existing = await sheetGet(base, token, "assets");
-  const idByKey = new Map(existing.map((e) => [String(e.mgmtNo || "").trim(), String(e.id || "")]).filter(([k]) => k));
+  // id 가 숫자 0 인 행도 기존 자산으로 인식해야 하므로 ?? 로 병합한다(|| 는 0 을 "" 로 떨궈 신규로 오판).
+  const idByKey = new Map(existing.map((e) => [String(e.mgmtNo ?? "").trim(), String(e.id ?? "")]).filter(([k]) => k));
 
   let appended = 0, updated = 0, skipped = 0, failed = 0;
   for (const a of items) {

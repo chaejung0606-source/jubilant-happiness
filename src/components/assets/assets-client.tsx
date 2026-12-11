@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Boxes, Search, Plus, Download, X, Check, Loader2, Pencil, Trash2, Eye, QrCode } from "lucide-react";
+import { Boxes, Search, Plus, Download, X, Check, Loader2, Pencil, Trash2, QrCode } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SoftCard } from "@/components/cards/soft-card";
 import { StatusBadge } from "@/components/badges/status-badge";
@@ -63,7 +63,6 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const [deletingId, setDeletingId] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<AssetRow | null>(null);
 
   const categories = React.useMemo(
@@ -115,7 +114,7 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
   async function doDelete(id: string) {
     setError(null); setPending(true);
     const res = await deleteAssetAction(id);
-    setPending(false); setDeletingId(null);
+    setPending(false);
     if (res.ok) { setDetail(null); router.refresh(); } else setError(res.error ?? "삭제에 실패했습니다.");
   }
 
@@ -220,7 +219,7 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
 
       <SoftCard padded={false}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1320px] text-sm">
+          <table className="w-full min-w-[1040px] text-sm">
             <thead>
               <tr className="border-b border-black/[0.06] text-left text-xs text-muted-foreground">
                 <th className="px-5 py-3 font-medium">관리번호</th>
@@ -231,13 +230,11 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
                 <th className="px-5 py-3 font-medium">사용자</th>
                 <th className="px-5 py-3 font-medium">장소</th>
                 <th className="px-5 py-3 text-right font-medium">취득단가</th>
-                <th className="px-5 py-3 font-medium">취득일</th>
-                <th className="px-5 py-3 text-right font-medium">작업</th>
               </tr>
             </thead>
             <tbody>
               {pageRows.map((a, i) => (
-                <tr key={a.id ?? a.mgmtNo + i} className="border-b border-black/[0.04] transition-colors hover:bg-accent/60">
+                <tr key={a.id ?? a.mgmtNo + i} onDoubleClick={() => setDetail(a)} title="더블클릭하면 상세·수정" className="cursor-pointer select-none border-b border-black/[0.04] transition-colors hover:bg-accent/60">
                   <td className="whitespace-nowrap px-5 py-3 font-mono text-[13px] text-foreground/80">{a.mgmtNo}</td>
                   <td className="whitespace-nowrap px-5 py-3 font-mono text-[12px] text-muted-foreground">{a.tagNo || "—"}</td>
                   <td className="whitespace-nowrap px-5 py-3 font-medium text-foreground">
@@ -249,26 +246,10 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
                   <td className="whitespace-nowrap px-5 py-3 text-foreground/80">{a.user ?? "—"}</td>
                   <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">{a.location}</td>
                   <td className="whitespace-nowrap px-5 py-3 text-right tabular-nums text-foreground/90">{won(a.unitPrice)}</td>
-                  <td className="whitespace-nowrap px-5 py-3 tabular-nums text-muted-foreground">{a.acquiredAt}</td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right">
-                    {deletingId === a.id ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs">
-                        <span className="text-pastel-coralInk">삭제?</span>
-                        <button type="button" disabled={pending} onClick={() => a.id && doDelete(a.id)} className="rounded-lg bg-pastel-coral px-2 py-1 font-semibold text-pastel-coralInk">예</button>
-                        <button type="button" onClick={() => setDeletingId(null)} className="rounded-lg px-2 py-1 text-muted-foreground hover:bg-accent">아니오</button>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1">
-                        <IconBtn label="상세" onClick={() => setDetail(a)}><Eye className="h-4 w-4" /></IconBtn>
-                        {a.id && <IconBtn label="수정" onClick={() => openEdit(a)}><Pencil className="h-4 w-4" /></IconBtn>}
-                        {a.id && <IconBtn label="삭제" danger onClick={() => setDeletingId(a.id!)}><Trash2 className="h-4 w-4" /></IconBtn>}
-                      </span>
-                    )}
-                  </td>
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={10} className="px-5 py-10 text-center text-muted-foreground">조건에 맞는 자산이 없습니다.</td></tr>
+                <tr><td colSpan={8} className="px-5 py-10 text-center text-muted-foreground">조건에 맞는 자산이 없습니다.</td></tr>
               )}
             </tbody>
           </table>
@@ -294,21 +275,13 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
         </div>
       )}
 
-      {detail && <DetailModal a={detail} onClose={() => setDetail(null)} onEdit={() => openEdit(detail)} />}
+      {detail && <DetailModal a={detail} pending={pending} onClose={() => setDetail(null)} onEdit={() => openEdit(detail)} onDelete={() => detail.id && doDelete(detail.id)} />}
     </>
   );
 }
 
-function IconBtn({ children, label, onClick, danger }: { children: React.ReactNode; label: string; onClick: () => void; danger?: boolean }) {
-  return (
-    <button type="button" onClick={onClick} aria-label={label} title={label}
-      className={`grid h-8 w-8 place-items-center rounded-lg hover:bg-accent ${danger ? "text-pastel-coralInk" : "text-muted-foreground hover:text-foreground"}`}>
-      {children}
-    </button>
-  );
-}
-
-function DetailModal({ a, onClose, onEdit }: { a: AssetRow; onClose: () => void; onEdit: () => void }) {
+function DetailModal({ a, onClose, onEdit, onDelete, pending }: { a: AssetRow; onClose: () => void; onEdit: () => void; onDelete: () => void; pending?: boolean }) {
+  const [confirmDel, setConfirmDel] = React.useState(false);
   const rows: [string, React.ReactNode][] = [
     ["관리번호", a.mgmtNo], ["자산태그번호", a.tagNo || "—"], ["품명", a.itemName], ["규격", a.spec || "—"],
     ["분류", a.category || "—"], ["상태", <StatusBadge key="s" label={a.status} tone={a.statusTone} />],
@@ -338,9 +311,22 @@ function DetailModal({ a, onClose, onEdit }: { a: AssetRow; onClose: () => void;
             </React.Fragment>
           ))}
         </dl>
-        <div className="mt-5 flex justify-end gap-2">
-          {a.id && <Button size="sm" onClick={onEdit}><Pencil className="h-4 w-4" /> 수정</Button>}
-          <Button variant="ghost" size="sm" onClick={onClose}>닫기</Button>
+        <div className="mt-5 flex items-center justify-between gap-2">
+          <div>
+            {a.id && (confirmDel ? (
+              <span className="inline-flex items-center gap-1.5 text-xs">
+                <span className="text-pastel-coralInk">삭제할까요?</span>
+                <button type="button" disabled={pending} onClick={onDelete} className="rounded-lg bg-pastel-coral px-2.5 py-1.5 font-semibold text-pastel-coralInk">예</button>
+                <button type="button" onClick={() => setConfirmDel(false)} className="rounded-lg px-2.5 py-1.5 text-muted-foreground hover:bg-accent">아니오</button>
+              </span>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={() => setConfirmDel(true)} className="text-pastel-coralInk hover:bg-pastel-coral/40"><Trash2 className="h-4 w-4" /> 삭제</Button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            {a.id && <Button size="sm" onClick={onEdit}><Pencil className="h-4 w-4" /> 수정</Button>}
+            <Button variant="ghost" size="sm" onClick={onClose}>닫기</Button>
+          </div>
         </div>
       </div>
     </div>
