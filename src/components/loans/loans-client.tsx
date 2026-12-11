@@ -66,6 +66,8 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
 
   // 카메라 QR 스캔: "off" | "lend"(대여 담기) | "return"(반납 선택)
   const [scanMode, setScanMode] = React.useState<"off" | "lend" | "return">("off");
+  // QR 딥링크(?code=)로 자동 담김/선택됐을 때 안내
+  const [flash, setFlash] = React.useState("");
 
   const selectedKeys = React.useMemo(() => new Set(selected.map((a) => a.mgmtNo + "|" + a.itemName)), [selected]);
   const assetByMgmt = React.useMemo(() => {
@@ -78,6 +80,36 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     for (const l of loans) if (l.status !== "반납완료" && l.mgmtNo && !m.has(l.mgmtNo.trim())) m.set(l.mgmtNo.trim(), l);
     return m;
   }, [loans]);
+
+  // QR 딥링크(?code=관리번호) 진입 — 앱을 거치지 않고 카메라로 찍어 들어온 경우
+  // 해당 자산을 자동으로 대여 담기(미대여) 또는 반납 선택(대여중)한다.
+  const deepLinkDone = React.useRef(false);
+  React.useEffect(() => {
+    if (deepLinkDone.current) return;
+    let code = "";
+    try { code = new URLSearchParams(window.location.search).get("code") || ""; } catch { return; }
+    if (!code) return;
+    deepLinkDone.current = true;
+    const key = code.trim();
+    const loan = activeLoanByMgmt.get(key);
+    if (loan && loan.id) {
+      setTab("active");
+      setChecked(new Set([loan.id]));
+      setFlash(`반납 대상으로 선택됨 — ${loan.itemName} · 아래에서 반납 확인자를 입력하고 반납하세요.`);
+    } else {
+      const a = assetByMgmt.get(key);
+      if (a) {
+        setSelected([a]);
+        setOpen(true);
+        setFlash(`대여 담김 — ${a.itemName} · 대여자 정보를 입력하고 대여하세요.`);
+      } else {
+        setFlash(`미등록 관리번호: ${key.slice(0, 32)}`);
+      }
+    }
+    // 새로고침 시 재적용 방지 — 주소에서 code 제거
+    try { window.history.replaceState(null, "", "/loans"); } catch { /* noop */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** 대여 스캔: 관리번호 QR → 선택 목록에 담기. */
   function scanLend(code: string) {
@@ -242,6 +274,13 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
           </Button>
         }
       />
+
+      {flash && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-2xl bg-pastel-mint px-4 py-3 text-sm text-pastel-mintInk shadow-soft">
+          <span className="flex items-center gap-2"><Camera className="h-4 w-4 shrink-0" /> {flash}</span>
+          <button type="button" onClick={() => setFlash("")} aria-label="닫기" className="shrink-0 rounded-lg p-1 hover:bg-black/5"><X className="h-4 w-4" /></button>
+        </div>
+      )}
 
       {open && (
         <SoftCard className="mb-5">

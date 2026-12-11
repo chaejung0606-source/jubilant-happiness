@@ -16,12 +16,22 @@ export function LoginForm() {
   const [busy, setBusy] = React.useState<"" | "admin" | "open">("");
   const [error, setError] = React.useState("");
 
+  // QR 딥링크(?code=관리번호)로 들어온 경우 — 로그인 후 대여·반납으로 바로 연결.
+  function scannedCode(): string {
+    try { return new URLSearchParams(window.location.search).get("code") || ""; } catch { return ""; }
+  }
+  function loansTarget(): string {
+    const code = scannedCode();
+    return code ? `/loans?code=${encodeURIComponent(code)}` : "/loans";
+  }
+
   async function submitAdmin(e: React.FormEvent) {
     e.preventDefault();
     setError(""); setBusy("admin");
     const r = await loginAction(username, password);
     if (!r.ok) { setBusy(""); setError(r.error || "로그인 실패"); return; }
-    router.replace(r.role === "open" ? "/loans" : "/");
+    // 열린계정이거나 QR 스캔으로 들어온 경우 대여·반납으로, 그 외 관리자는 홈으로.
+    router.replace(r.role === "open" || scannedCode() ? loansTarget() : "/");
     router.refresh();
   }
 
@@ -29,7 +39,7 @@ export function LoginForm() {
     setError(""); setBusy("open");
     const r = await openEntryAction();
     if (!r.ok) { setBusy(""); setError(r.error || "진입 실패"); return; }
-    router.replace("/loans");
+    router.replace(loansTarget());
     router.refresh();
   }
 

@@ -40,6 +40,10 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
   const [size, setSize] = React.useState<SizeKey>("중");
+  // QR 에 담을 사이트 주소(이 라벨을 만든 환경 기준 — 프리뷰/프로덕션 자동).
+  const [origin, setOrigin] = React.useState("");
+  React.useEffect(() => { try { setOrigin(window.location.origin); } catch { /* noop */ } }, []);
+  const linkFor = (mgmtNo: string) => (origin ? `${origin}/loans?code=${encodeURIComponent(mgmtNo)}` : mgmtNo);
 
   const rows = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -84,8 +88,8 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
       </div>
 
       <p className="no-print mb-4 text-xs leading-relaxed text-muted-foreground">
-        라벨지(또는 A4 출력 후 재단)에 <b className="text-foreground">100% 배율</b>로 인쇄하세요. 각 라벨의 QR은 <b className="text-foreground">관리번호</b>를 담고 있어,
-        휴대폰 카메라나 QR 스캐너로 읽으면 대여·반납에서 해당 자산이 바로 인식됩니다.
+        라벨지(또는 A4 출력 후 재단)에 <b className="text-foreground">100% 배율</b>로 인쇄하세요. 각 라벨의 QR은 <b className="text-foreground">대여·반납 바로가기 링크</b>를 담고 있어,
+        휴대폰 <b className="text-foreground">기본 카메라</b>로만 찍어도 이 사이트의 대여·반납 화면이 열리며 해당 자산이 자동으로 대여 담김(또는 대여중이면 반납 선택)됩니다. 앱을 먼저 열 필요가 없습니다.
       </p>
 
       <div id="label-print-area" className="flex flex-wrap gap-2">
@@ -95,7 +99,7 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
             className="flex items-center gap-2 rounded-lg border border-black/[0.12] bg-white p-2"
             style={{ width: s.w, breakInside: "avoid" }}
           >
-            <QrSvg value={a.mgmtNo} size={s.qr} />
+            <QrSvg value={linkFor(a.mgmtNo)} size={s.qr} />
             <div className="min-w-0 leading-tight" style={{ fontSize: s.fs }}>
               <div className="truncate font-bold text-black">{a.itemName || "-"}</div>
               <div className="break-all font-mono text-black/70">{a.mgmtNo}</div>
