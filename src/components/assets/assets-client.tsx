@@ -40,6 +40,17 @@ function formToInput(f: Form) {
   };
 }
 
+/** 현재 쪽 주변 페이지 번호 창(최대 5개). */
+function pageWindow(cur: number, total: number): number[] {
+  const span = 5;
+  let start = Math.max(1, cur - Math.floor(span / 2));
+  const end = Math.min(total, start + span - 1);
+  start = Math.max(1, end - span + 1);
+  const out: number[] = [];
+  for (let p = start; p <= end; p++) out.push(p);
+  return out;
+}
+
 export function AssetsClient({ initial, configured, sheetUrl }: { initial: AssetRow[]; configured: boolean; sheetUrl: string | null }) {
   const router = useRouter();
   const [q, setQ] = React.useState("");
@@ -70,6 +81,14 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
         .join(" ").toLowerCase().includes(term);
     });
   }, [q, statusF, catF, initial]);
+
+  // 페이지네이션(10개씩)
+  const PAGE_SIZE = 10;
+  const [page, setPage] = React.useState(1);
+  React.useEffect(() => { setPage(1); }, [q, statusF, catF]);
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const curPage = Math.min(page, totalPages);
+  const pageRows = rows.slice((curPage - 1) * PAGE_SIZE, curPage * PAGE_SIZE);
 
   function set<K extends keyof Form>(k: K, v: string) { setForm((f) => ({ ...f, [k]: v })); }
   function openCreate() { setEditingRow(null); setForm({ ...EMPTY }); setError(null); setOpen(true); }
@@ -201,7 +220,7 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
 
       <SoftCard padded={false}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1160px] text-sm">
+          <table className="w-full min-w-[1320px] text-sm">
             <thead>
               <tr className="border-b border-black/[0.06] text-left text-xs text-muted-foreground">
                 <th className="px-5 py-3 font-medium">관리번호</th>
@@ -217,7 +236,7 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
               </tr>
             </thead>
             <tbody>
-              {rows.map((a, i) => (
+              {pageRows.map((a, i) => (
                 <tr key={a.id ?? a.mgmtNo + i} className="border-b border-black/[0.04] transition-colors hover:bg-accent/60">
                   <td className="whitespace-nowrap px-5 py-3 font-mono text-[13px] text-foreground/80">{a.mgmtNo}</td>
                   <td className="whitespace-nowrap px-5 py-3 font-mono text-[12px] text-muted-foreground">{a.tagNo || "—"}</td>
@@ -255,6 +274,25 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
           </table>
         </div>
       </SoftCard>
+
+      {totalPages > 1 && (
+        <div className="mt-4 flex items-center justify-center gap-1.5">
+          <button onClick={() => setPage(1)} disabled={curPage === 1} className="rounded-xl px-2.5 py-1.5 text-sm text-muted-foreground disabled:opacity-40 hover:bg-accent">«</button>
+          <button onClick={() => setPage(curPage - 1)} disabled={curPage === 1} className="rounded-xl px-2.5 py-1.5 text-sm text-muted-foreground disabled:opacity-40 hover:bg-accent">‹</button>
+          {pageWindow(curPage, totalPages).map((p) => (
+            <button
+              key={p}
+              onClick={() => setPage(p)}
+              className={"min-w-9 rounded-xl px-3 py-1.5 text-sm font-medium " + (p === curPage ? "bg-primary text-primary-foreground shadow-pill" : "text-foreground/70 hover:bg-accent")}
+            >
+              {p}
+            </button>
+          ))}
+          <button onClick={() => setPage(curPage + 1)} disabled={curPage === totalPages} className="rounded-xl px-2.5 py-1.5 text-sm text-muted-foreground disabled:opacity-40 hover:bg-accent">›</button>
+          <button onClick={() => setPage(totalPages)} disabled={curPage === totalPages} className="rounded-xl px-2.5 py-1.5 text-sm text-muted-foreground disabled:opacity-40 hover:bg-accent">»</button>
+          <span className="ml-2 text-xs text-muted-foreground tabular-nums">{curPage} / {totalPages} 쪽 · {rows.length}건</span>
+        </div>
+      )}
 
       {detail && <DetailModal a={detail} onClose={() => setDetail(null)} onEdit={() => openEdit(detail)} />}
     </>

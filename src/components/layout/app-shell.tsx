@@ -80,7 +80,7 @@ export function AppShell({ children, connected = false, user }: { children: Reac
 
       {/* ── 본문 ── */}
       <main className="ceramic-page min-h-screen">
-        <div className="mx-auto w-full max-w-[1180px] animate-fade-in-up px-4 py-6 md:px-8 md:py-9">
+        <div className="mx-auto w-full max-w-[1440px] animate-fade-in-up px-4 py-6 md:px-8 md:py-9">
           {children}
         </div>
       </main>
