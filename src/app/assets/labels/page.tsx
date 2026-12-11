@@ -5,7 +5,7 @@ import { getAssets } from "@/data";
 
 export default async function LabelsPage() {
   const assets = await getAssets();
-  const lite = assets.map((a) => ({ mgmtNo: a.mgmtNo, itemName: a.itemName, location: a.location }));
+  const lite = assets.map((a) => ({ mgmtNo: a.mgmtNo, itemName: a.itemName, location: a.location, acquiredAt: a.acquiredAt }));
   return (
     <>
       <div className="no-print">

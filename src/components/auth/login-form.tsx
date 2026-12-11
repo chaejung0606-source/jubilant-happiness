@@ -18,7 +18,7 @@ export function LoginForm() {
 
   // QR 딥링크(?code=관리번호)로 들어온 경우 — 로그인 후 대여·반납으로 바로 연결.
   function scannedCode(): string {
-    try { return new URLSearchParams(window.location.search).get("code") || ""; } catch { return ""; }
+    try { const p = new URLSearchParams(window.location.search); return p.get("code") || p.get("c") || ""; } catch { return ""; }
   }
   function loansTarget(): string {
     const code = scannedCode();

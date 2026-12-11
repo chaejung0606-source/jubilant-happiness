@@ -7,8 +7,9 @@ const OPEN_ALLOWED = ["/loans"];
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // 로그인 페이지는 공개
-  if (pathname === "/login") return NextResponse.next();
+  // 로그인 페이지와 라벨 QR 단축 리다이렉트(/l)는 공개
+  // (/l 은 /loans?code= 로만 바꿔주며, 미인증이면 /loans 게이트가 다시 /login 으로 보낸다)
+  if (pathname === "/login" || pathname === "/l") return NextResponse.next();
 
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session) {
