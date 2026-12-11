@@ -31,21 +31,39 @@ function json_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
+function writeHeader_(sh, headers) {
+  sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+  sh.setFrozenRows(1);
+  // id 열(1열)을 '일반 텍스트(@)'로 고정 → 숫자처럼 보이는 id 가 숫자/지수(예 '0e12'→0)로 안 바뀜.
+  sh.getRange(1, 1, sh.getMaxRows(), 1).setNumberFormat("@");
+}
+
 function sheetFor_(tab) {
   var headers = SCHEMA[tab];
   if (!headers) throw new Error("알 수 없는 탭: " + tab);
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(tab) || ss.insertSheet(tab);
-  // 데이터 행이 없으면(헤더만/빈 탭) 헤더를 스키마에 맞춰 (재)설정 → 스키마 변경 자동 반영.
-  // 데이터가 있으면 손대지 않는다(열 어긋남 방지).
-  if (sh.getLastRow() <= 1) {
-    sh.clear();
-    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sh.setFrozenRows(1);
-    // id 열(1열)을 '일반 텍스트(@)'로 고정 → appendRow 가 숫자처럼 보이는 id 를
-    // 숫자/지수(예: '0e12' → 0)로 바꾸지 않게 한다.
-    sh.getRange(1, 1, sh.getMaxRows(), 1).setNumberFormat("@");
-  }
+  var lastRow = sh.getLastRow();
+  var lastCol = sh.getLastColumn();
+
+  // 빈 탭: 새 헤더 작성
+  if (lastRow < 1 || lastCol < 1) { sh.clear(); writeHeader_(sh, headers); return sh; }
+
+  // 현재 헤더가 스키마와 같으면 그대로
+  var cur = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (v) { return String(v); });
+  var same = cur.length === headers.length && headers.every(function (h, i) { return cur[i] === h; });
+  if (same) return sh;
+
+  // 스키마가 다르면 '열 이름 기준'으로 기존 데이터를 새 스키마에 맞춰 자동 이전(열 추가/재배치, 데이터 보존)
+  var idxByName = {};
+  cur.forEach(function (h, i) { if (idxByName[h] == null) idxByName[h] = i; });
+  var data = lastRow >= 2 ? sh.getRange(2, 1, lastRow - 1, lastCol).getValues() : [];
+  var migrated = data.map(function (row) {
+    return headers.map(function (h) { var i = idxByName[h]; return (i != null && i < row.length) ? row[i] : ""; });
+  });
+  sh.clear();
+  writeHeader_(sh, headers);
+  if (migrated.length) sh.getRange(2, 1, migrated.length, headers.length).setValues(migrated);
   return sh;
 }
 
