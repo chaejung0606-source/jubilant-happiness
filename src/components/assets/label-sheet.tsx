@@ -160,8 +160,7 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
       <div className="ft-scroll overflow-x-auto pb-2">
         <div id="label-print-area" className="ft-sheet">
           {rows.map((a, i) => {
-            const date = fmtDate(a.acquiredAt);
-            const meta = [date, a.location].filter(Boolean).join(" · ");
+            const meta = fmtDate(a.acquiredAt);
             return (
               <div key={(a.mgmtNo || i) + ""} className="ft-label">
                 <div className="ft-qr"><QrSvg value={linkFor(a.mgmtNo)} /></div>
