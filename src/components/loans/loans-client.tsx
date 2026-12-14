@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, Search, Plus, X, Check, Loader2, Undo2, Trash2, PackagePlus, Camera, History } from "lucide-react";
+import { ArrowLeftRight, Search, Plus, X, Check, Loader2, Undo2, Trash2, PackagePlus, Camera } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SoftCard } from "@/components/cards/soft-card";
 import { StatusBadge } from "@/components/badges/status-badge";
@@ -41,7 +41,7 @@ function dday(dueAt: string): { label: string; tone: Tone; near: boolean; over: 
   return { label: `D-${diff}`, tone: "mint", near: false, over: false };
 }
 
-export function LoansClient({ loans, assets, canArchive }: { loans: LoanRow[]; assets: AssetLite[]; canArchive?: boolean }) {
+export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: AssetLite[] }) {
   const router = useRouter();
   const [tab, setTab] = React.useState<Tab>("active");
   const [query, setQuery] = React.useState("");
@@ -296,17 +296,10 @@ export function LoansClient({ loans, assets, canArchive }: { loans: LoanRow[]; a
         description="자산 대여·반납 처리와 대여내역 관리"
         icon={<ArrowLeftRight className="h-6 w-6" />}
         actions={
-          <div className="flex items-center gap-2">
-            {canArchive && (
-              <Button variant="outline" onClick={() => router.push("/loans/archive")}>
-                <History className="h-4 w-4" /> 과거 대여 입력
-              </Button>
-            )}
-            <Button onClick={() => { setOpen((v) => !v); setError(""); }}>
-              {open ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-              {open ? "닫기" : "대여 처리"}
-            </Button>
-          </div>
+          <Button onClick={() => { setOpen((v) => !v); setError(""); }}>
+            {open ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {open ? "닫기" : "대여 처리"}
+          </Button>
         }
       />
 

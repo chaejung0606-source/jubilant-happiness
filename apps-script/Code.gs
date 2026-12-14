@@ -18,7 +18,6 @@ const SCHEMA = {
   consumables: ["id","itemName","spec","unit","qty","safetyQty","location","updatedAt"],
   promo:       ["id","code","name","unit","qty","safetyQty","note","updatedAt"],
   accounts:    ["id","username","password","role","name","updatedAt"],
-  borrowers:   ["id","name","idNo","phone","updatedAt"],
 };
 
 function tokenOk_(t) {

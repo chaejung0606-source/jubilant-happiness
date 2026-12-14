@@ -58,25 +58,11 @@ export interface LoanRow {
   returnerPhone?: string;
 }
 
-/** 대여자 목록(마스터) — 한 번 입력하면 저장·자동완성 */
-export interface BorrowerRow {
-  id?: string;
-  name: string;
-  idNo?: string;   // 사번/학번(외부 인원은 소속명도 가능)
-  phone?: string;
-}
-
 export const LOANS: LoanRow[] = [
   { id: "L1", mgmtNo: "501-0012", itemName: "Galaxy Book4 Pro", borrower: "김도윤", idNo: "202412345", affiliation: "데이터보안학과", phone: "010-1234-5678", reason: "현장 조사", loanedAt: "2026-10-10", lendBy: "관리자", dueAt: "2026-11-10", returnedAt: "", status: "대여중", overdue: false },
   { id: "L2", mgmtNo: "506-0001", itemName: "휴대용 빔프로젝터", borrower: "정우성", idNo: "S20250012", affiliation: "산학협력단", phone: "010-2222-3333", reason: "세미나", loanedAt: "2026-09-30", lendBy: "관리자", dueAt: "2026-10-24", returnedAt: "", status: "연체", overdue: true },
   { id: "L3", mgmtNo: "501-0016", itemName: "LG gram 15", borrower: "오하늘", idNo: "202467890", affiliation: "융합혁신대학", phone: "", reason: "출장", loanedAt: "2026-10-14", lendBy: "관리자", dueAt: "2026-10-28", returnedAt: "", status: "대여중", overdue: false },
   { id: "L4", mgmtNo: "801-0003", itemName: "캠코더 세트", borrower: "한지민", idNo: "S20230045", affiliation: "홍보팀", phone: "010-9999-0000", reason: "행사 촬영", loanedAt: "2026-08-11", lendBy: "관리자", dueAt: "2026-08-20", returnedAt: "2026-08-19", returnBy: "관리자", status: "반납완료", overdue: false },
-];
-
-export const BORROWERS: BorrowerRow[] = [
-  { id: "B1", name: "김도윤", idNo: "202412345", phone: "010-1234-5678" },
-  { id: "B2", name: "정우성", idNo: "S20250012", phone: "010-2222-3333" },
-  { id: "B3", name: "오하늘", idNo: "202467890", phone: "" },
 ];
 
 export interface ConsumableRow {
