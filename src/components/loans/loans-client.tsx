@@ -68,6 +68,9 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
   const [scanMode, setScanMode] = React.useState<"off" | "lend" | "return">("off");
   // QR 딥링크(?code=)로 자동 담김/선택됐을 때 안내
   const [flash, setFlash] = React.useState("");
+  // 스캔 반납: 대여중 자산을 스캔하면 대여자 본인 확인 모달을 띄운다(같은 대여자 물품 일괄 반납 지원)
+  const [scanReturnLoan, setScanReturnLoan] = React.useState<LoanRow | null>(null);
+  const [scanPick, setScanPick] = React.useState<Set<string>>(new Set());
 
   const selectedKeys = React.useMemo(() => new Set(selected.map((a) => a.mgmtNo + "|" + a.itemName)), [selected]);
   const assetByMgmt = React.useMemo(() => {
@@ -93,9 +96,12 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     const key = code.trim();
     const loan = activeLoanByMgmt.get(key);
     if (loan && loan.id) {
+      // 대여중 → 대여자 본인 확인 모달(같은 대여자 물품 일괄 반납 선택 가능)
       setTab("active");
-      setChecked(new Set([loan.id]));
-      setFlash(`반납 대상으로 선택됨 — ${loan.itemName} · 아래에서 반납 확인자를 입력하고 반납하세요.`);
+      setScanReturnLoan(loan);
+      setScanPick(new Set([loan.id]));
+    } else if (loan) {
+      setFlash(`반납 불가 — ${loan.itemName}: 식별자 없음(시트 연동 필요)`);
     } else {
       const a = assetByMgmt.get(key);
       if (a) {
@@ -221,6 +227,28 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     setBusy("");
     if (r.ok === 0) { setError(r.error || "반납 처리에 실패했습니다."); return; }
     setChecked(new Set()); setBulkBy("");
+    router.refresh();
+  }
+
+  // 스캔한 대여건과 같은 대여자(이름+학번/사번)가 현재 대여 중인 전체 목록
+  const scanSiblings = React.useMemo(() => {
+    if (!scanReturnLoan) return [] as LoanRow[];
+    const bk = (scanReturnLoan.borrower || "") + "|" + (scanReturnLoan.idNo || "");
+    return loans.filter((l) => l.status !== "반납완료" && l.id && (l.borrower || "") + "|" + (l.idNo || "") === bk);
+  }, [loans, scanReturnLoan]);
+
+  function closeScanReturn() { setScanReturnLoan(null); setScanPick(new Set()); setReturnBy(""); setError(""); }
+
+  async function confirmScanReturn() {
+    const ids = [...scanPick];
+    if (!ids.length) { setError("반납할 물품을 1개 이상 선택하세요."); return; }
+    if (!returnBy.trim()) { setError("반납 확인자를 입력하세요."); return; }
+    setError(""); setBusy("scan");
+    const r = await returnLoansAction(ids, todayKst(), returnBy.trim());
+    setBusy("");
+    if (r.fail > 0 && r.ok === 0) { setError(r.error || "반납 처리에 실패했습니다."); return; }
+    setScanReturnLoan(null); setScanPick(new Set()); setReturnBy("");
+    setFlash(`반납 완료 — ${r.ok}건${r.fail ? ` · 실패 ${r.fail}건` : ""}`);
     router.refresh();
   }
 
@@ -534,6 +562,70 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
           onScan={scanMode === "lend" ? scanLend : scanReturn}
           onClose={() => setScanMode("off")}
         />
+      )}
+
+      {scanReturnLoan && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" role="dialog" aria-modal="true">
+          <button type="button" aria-label="닫기" onClick={closeScanReturn} className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
+          <div className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-card bg-card shadow-soft-lg animate-fade-in-up">
+            <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-4">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-foreground"><Undo2 className="h-4 w-4 text-primary" /> 반납 확인</h3>
+              <button type="button" onClick={closeScanReturn} aria-label="닫기" className="grid h-8 w-8 place-items-center rounded-xl text-muted-foreground hover:bg-accent"><X className="h-4 w-4" /></button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+              <p className="mb-3 text-sm text-foreground">아래 <b>대여자 본인</b>이 맞는지 확인한 뒤 반납을 진행하세요.</p>
+              <dl className="mb-4 grid grid-cols-[72px_1fr] gap-x-3 gap-y-1.5 rounded-2xl bg-accent/60 px-4 py-3 text-sm">
+                <dt className="text-muted-foreground">대여자</dt><dd className="font-semibold text-foreground">{scanReturnLoan.borrower || "—"}</dd>
+                {scanReturnLoan.idNo && (<><dt className="text-muted-foreground">학번/사번</dt><dd className="text-foreground">{scanReturnLoan.idNo}</dd></>)}
+                <dt className="text-muted-foreground">소속</dt><dd className="text-foreground">{scanReturnLoan.affiliation || "—"}</dd>
+                {scanReturnLoan.phone && (<><dt className="text-muted-foreground">연락처</dt><dd className="text-foreground">{scanReturnLoan.phone}</dd></>)}
+              </dl>
+
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[13px] font-semibold text-foreground">반납할 물품 <span className="text-primary">{scanPick.size}</span>/{scanSiblings.length}건</span>
+                {scanSiblings.length > 1 && (
+                  <button type="button" className="text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => setScanPick(scanPick.size === scanSiblings.length ? new Set(scanReturnLoan.id ? [scanReturnLoan.id] : []) : new Set(scanSiblings.map((l) => l.id as string)))}>
+                    {scanPick.size === scanSiblings.length ? "스캔한 것만" : "전체 선택"}
+                  </button>
+                )}
+              </div>
+              {scanSiblings.length > 1 && <p className="mb-2 text-xs text-muted-foreground">같은 대여자가 대여 중인 물품입니다. 함께 반납할 것을 선택하세요.</p>}
+              <ul className="space-y-1.5">
+                {scanSiblings.map((l) => {
+                  const d = dday(l.dueAt);
+                  const on = l.id ? scanPick.has(l.id) : false;
+                  return (
+                    <li key={l.id}>
+                      <label className={"flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 ring-1 " + (on ? "bg-pastel-mint/50 ring-primary/40" : "bg-card ring-black/[0.06]")}>
+                        <input type="checkbox" checked={on} onChange={() => { const id = l.id as string; setScanPick((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; }); }} className="h-4 w-4 shrink-0 cursor-pointer accent-primary" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-foreground">{l.itemName}{l.mgmtNo === scanReturnLoan.mgmtNo && <span className="ml-1.5 text-[11px] text-primary">· 스캔함</span>}</span>
+                          <span className="block truncate font-mono text-[11px] text-muted-foreground">{l.mgmtNo}</span>
+                        </span>
+                        <StatusBadge label={d.label} tone={d.tone} />
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div className="border-t border-black/[0.06] px-5 py-4">
+              <Field label="반납 확인자" required>
+                <Input autoFocus value={returnBy} onChange={(e) => setReturnBy(e.target.value)} placeholder="반납을 처리하는 담당자 이름" />
+              </Field>
+              {error && <p className="mt-2 text-sm text-pastel-coralInk">{error}</p>}
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <Button variant="ghost" size="sm" onClick={closeScanReturn}>취소</Button>
+                <Button size="sm" disabled={busy === "scan" || scanPick.size === 0} onClick={confirmScanReturn}>
+                  {busy === "scan" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Undo2 className="h-4 w-4" />} 본인 확인 · 반납 {scanPick.size}건
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );
