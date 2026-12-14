@@ -3,6 +3,8 @@ import { verifySession, SESSION_COOKIE } from "@/lib/session";
 
 // 열린계정이 접근 가능한 경로(대여 및 반납)
 const OPEN_ALLOWED = ["/loans"];
+// 열린계정이 접근 불가(자산관리자 전용) — OPEN_ALLOWED 하위라도 막는다.
+const ADMIN_ONLY = ["/loans/archive"];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -18,11 +20,16 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // 열린계정은 대여/반납만
-  if (session.role === "open" && !OPEN_ALLOWED.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
-    const url = req.nextUrl.clone();
-    url.pathname = "/loans";
-    return NextResponse.redirect(url);
+  // 열린계정은 대여/반납만 — 단, 자산관리자 전용 경로(ADMIN_ONLY)는 하위라도 차단
+  if (session.role === "open") {
+    const allowed =
+      OPEN_ALLOWED.some((p) => pathname === p || pathname.startsWith(p + "/")) &&
+      !ADMIN_ONLY.some((p) => pathname === p || pathname.startsWith(p + "/"));
+    if (!allowed) {
+      const url = req.nextUrl.clone();
+      url.pathname = "/loans";
+      return NextResponse.redirect(url);
+    }
   }
 
   return NextResponse.next();

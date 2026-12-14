@@ -14,10 +14,11 @@
 
 const SCHEMA = {
   assets:      ["id","mgmtNo","tagNo","itemName","spec","category","status","user","location","unitPrice","acquiredAt","memo","updatedAt"," ","editedAt","editReason","editDetail"],
-  loans:       ["id","mgmtNo","itemName","borrower","idNo","affiliation","phone","reason","signature","loanedAt","lendBy","dueAt","returnedAt","returnBy","status","updatedAt"],
+  loans:       ["id","mgmtNo","itemName","borrower","idNo","affiliation","phone","reason","signature","loanedAt","lendBy","dueAt","returnedAt","returnBy","status","updatedAt","returnerName","returnerIdNo","returnerPhone"],
   consumables: ["id","itemName","spec","unit","qty","safetyQty","location","updatedAt"],
   promo:       ["id","code","name","unit","qty","safetyQty","note","updatedAt"],
   accounts:    ["id","username","password","role","name","updatedAt"],
+  borrowers:   ["id","name","idNo","phone","updatedAt"],
 };
 
 function tokenOk_(t) {

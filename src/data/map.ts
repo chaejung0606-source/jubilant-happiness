@@ -1,5 +1,5 @@
 // 시트 행(문자열 맵) → 앱 타입 매핑 + 상태 톤 계산.
-import type { AssetRow, LoanRow, ConsumableRow, PromoRow, AccountRow } from "@/lib/dummy";
+import type { AssetRow, LoanRow, ConsumableRow, PromoRow, AccountRow, BorrowerRow } from "@/lib/dummy";
 import { normRole } from "@/lib/roles";
 import type { Tone } from "@/lib/status";
 
@@ -88,6 +88,18 @@ export function toLoanRow(r: Raw): LoanRow {
     returnBy: s(r.returnBy),
     status,
     overdue,
+    returnerName: s(r.returnerName),
+    returnerIdNo: s(r.returnerIdNo),
+    returnerPhone: s(r.returnerPhone),
+  };
+}
+
+export function toBorrowerRow(r: Raw): BorrowerRow {
+  return {
+    id: s(r.id) || undefined,
+    name: s(r.name),
+    idNo: s(r.idNo),
+    phone: s(r.phone),
   };
 }
 

@@ -1,11 +1,11 @@
 // 데이터 접근 계층. 시트가 설정돼 있으면 Google Sheets, 아니면 더미.
 // 읽기 실패 시에도 앱이 죽지 않도록 더미로 폴백한다.
 import {
-  ASSETS, LOANS, CONSUMABLES, PROMO, ACCOUNTS,
-  type AssetRow, type LoanRow, type ConsumableRow, type PromoRow, type AccountRow, type Role,
+  ASSETS, LOANS, CONSUMABLES, PROMO, ACCOUNTS, BORROWERS,
+  type AssetRow, type LoanRow, type ConsumableRow, type PromoRow, type AccountRow, type BorrowerRow, type Role,
 } from "@/lib/dummy";
 import { sheetsConfigured, sheetGet, sheetWrite, sheetMeta, type SheetTab } from "@/server/sheets";
-import { toAssetRow, toLoanRow, toConsumableRow, toPromoRow, toAccountRow } from "./map";
+import { toAssetRow, toLoanRow, toConsumableRow, toPromoRow, toAccountRow, toBorrowerRow } from "./map";
 import { normRole } from "@/lib/roles";
 
 export { sheetsConfigured };
@@ -159,6 +159,9 @@ export interface LoanInput {
   returnedAt?: string;
   returnBy?: string;
   status?: string;
+  returnerName?: string;
+  returnerIdNo?: string;
+  returnerPhone?: string;
 }
 
 const LOANS_NOT_READY = "시트 연동이 아직 설정되지 않았습니다. 설정 > 데이터 연동을 참고하세요.";
@@ -277,4 +280,36 @@ export async function updateAccount(id: string, input: Partial<AccountInput>): P
 export async function deleteAccount(id: string): Promise<void> {
   if (!sheetsConfigured()) throw new Error(ACCOUNTS_NOT_READY);
   await sheetWrite("accounts", "delete", { id });
+}
+
+// ── 대여자 목록(borrowers) ────────────────────────────────────
+/** 대여자 마스터 목록. 연동 전이면 더미, 읽기 실패(미배포)면 빈 목록. */
+export async function getBorrowers(): Promise<BorrowerRow[]> {
+  if (!sheetsConfigured()) return BORROWERS;
+  try {
+    return (await sheetGet("borrowers")).map(toBorrowerRow);
+  } catch (e) {
+    console.warn("[data] getBorrowers: borrowers 탭 읽기 실패(미배포 가능):", e);
+    return [];
+  }
+}
+
+/** 대여자 저장(이름+사번/학번 동일하면 전화 등 갱신, 아니면 신규 추가). 멱등. */
+export async function upsertBorrower(input: BorrowerRow): Promise<void> {
+  if (!sheetsConfigured()) throw new Error("시트 연동이 아직 설정되지 않았습니다.");
+  const name = (input.name || "").trim();
+  if (!name) return;
+  const idNo = (input.idNo || "").trim();
+  const rows = await sheetGet("borrowers").catch(() => [] as Record<string, unknown>[]);
+  const match = rows.find((r) => {
+    const rn = String(r.name ?? "").trim();
+    const ri = String(r.idNo ?? "").trim();
+    return rn === name && (idNo ? ri === idNo : true);
+  });
+  const payload = { name, idNo, phone: (input.phone || "").trim() };
+  if (match && match.id) {
+    await sheetWrite("borrowers", "update", { id: String(match.id), ...payload });
+  } else {
+    await sheetWrite("borrowers", "append", payload);
+  }
 }
