@@ -46,10 +46,11 @@ function fmtDate(raw?: string): string {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** 관리번호 단축 딥링크 → QR(SVG, 벡터·동기 렌더로 인쇄 선명). 크기는 래퍼가 mm로 지정. */
-function QrSvg({ value }: { value: string }) {
+/** 관리번호 단축 딥링크 → QR(SVG, 벡터·동기 렌더로 인쇄 선명). 크기는 래퍼가 mm로 지정.
+ *  logo=true 면 중앙에 사업단 심볼을 삽입(브랜디드 QR). 로고 가림을 견디도록 오류정정 레벨은 Q. */
+function QrSvg({ value, logo }: { value: string; logo?: boolean }) {
   const { count, data } = React.useMemo(() => {
-    const qr = QRCode.create(value || " ", { errorCorrectionLevel: "M" });
+    const qr = QRCode.create(value || " ", { errorCorrectionLevel: "Q" });
     return { count: qr.modules.size, data: qr.modules.data as unknown as Uint8Array };
   }, [value]);
   const rects: React.ReactNode[] = [];
@@ -58,10 +59,20 @@ function QrSvg({ value }: { value: string }) {
       if (data[r * count + c]) rects.push(<rect key={r * count + c} x={c} y={r} width={1} height={1} />);
     }
   }
+  // 중앙 로고(모듈 단위). 흰 배경 박스 위에 심볼을 가로세로비 유지해 배치.
+  const box = count * 0.30;
+  const logoW = count * 0.26;
+  const logoH = logoW * (206 / 379);
   return (
     <svg width="100%" height="100%" viewBox={`0 0 ${count} ${count}`} shapeRendering="crispEdges" preserveAspectRatio="xMidYMid meet">
       <rect width={count} height={count} fill="#fff" />
       <g fill="#000">{rects}</g>
+      {logo && (
+        <>
+          <rect x={(count - box) / 2} y={(count - box) / 2} width={box} height={box} rx={box * 0.16} fill="#fff" />
+          <image href="/sdu-mark.png" x={(count - logoW) / 2} y={(count - logoH) / 2} width={logoW} height={logoH} preserveAspectRatio="xMidYMid meet" />
+        </>
+      )}
     </svg>
   );
 }
@@ -70,6 +81,7 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
   const [showFund, setShowFund] = React.useState(true);
+  const [showLogo, setShowLogo] = React.useState(true);
   const [presetKey, setPresetKey] = React.useState<keyof typeof PRESETS>("3102");
   const P = PRESETS[presetKey];
   // QR 에 담을 사이트 주소(이 라벨을 만든 환경 기준 — 프리뷰/프로덕션 자동).
@@ -144,6 +156,10 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
           ))}
         </div>
         <label className="flex cursor-pointer items-center gap-2 rounded-full bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground ring-1 ring-black/[0.06]">
+          <input type="checkbox" checked={showLogo} onChange={(e) => setShowLogo(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />
+          QR 로고
+        </label>
+        <label className="flex cursor-pointer items-center gap-2 rounded-full bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground ring-1 ring-black/[0.06]">
           <input type="checkbox" checked={showFund} onChange={(e) => setShowFund(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />
           재원문구 포함
         </label>
@@ -163,7 +179,7 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
             const meta = fmtDate(a.acquiredAt);
             return (
               <div key={(a.mgmtNo || i) + ""} className="ft-label">
-                <div className="ft-qr"><QrSvg value={linkFor(a.mgmtNo)} /></div>
+                <div className="ft-qr"><QrSvg value={linkFor(a.mgmtNo)} logo={showLogo} /></div>
                 <div className="ft-info">
                   <div className="ft-name">{a.itemName || "-"}</div>
                   <div className="ft-no">{a.mgmtNo}</div>
