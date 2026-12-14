@@ -53,6 +53,15 @@ export function LoanArchiveClient({
     for (const a of assets) if (a.mgmtNo) m.set(a.mgmtNo.trim(), a.itemName);
     return m;
   }, [assets]);
+  // 대괄호 안 숫자(연번)만 입력해도 인식: "[515]…" → "515" → 자산
+  const assetBySerial = React.useMemo(() => {
+    const m = new Map<string, AssetLite>();
+    for (const a of assets) {
+      const mm = (a.mgmtNo || "").trim().match(/^\[(\d+)\]/);
+      if (mm && !m.has(mm[1])) m.set(mm[1], a);
+    }
+    return m;
+  }, [assets]);
   const borrowerByName = React.useMemo(() => {
     const m = new Map<string, BorrowerRow>();
     for (const b of borrowers) if (b.name) if (!m.has(b.name.trim())) m.set(b.name.trim(), b);
@@ -62,9 +71,22 @@ export function LoanArchiveClient({
   function patch(key: string, up: Partial<Row>) {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...up } : r)));
   }
+  // 입력값 → 자산(전체 관리번호 일치, 또는 대괄호 안 숫자=연번). 겹치는 연번 없음(유일).
+  function resolveAsset(t: string): AssetLite | null {
+    if (!t) return null;
+    const it = assetByMgmt.get(t);
+    if (it !== undefined) return { mgmtNo: t, itemName: it };
+    if (/^\d+$/.test(t)) return assetBySerial.get(t) ?? null;
+    return null;
+  }
   function onMgmt(key: string, v: string) {
-    const it = assetByMgmt.get(v.trim());
-    patch(key, { mgmtNo: v, itemName: it ? shortenItemName(it) : "" });
+    // 타이핑 중엔 관리번호는 그대로 두고 품명만 미리보기(연번이 접두어로 겹칠 때 입력 꼬임 방지)
+    const a = resolveAsset(v.trim());
+    patch(key, { mgmtNo: v, itemName: a ? shortenItemName(a.itemName) : "" });
+  }
+  function onMgmtBlur(key: string, v: string) {
+    const a = resolveAsset(v.trim());
+    if (a && a.mgmtNo !== v) patch(key, { mgmtNo: a.mgmtNo, itemName: shortenItemName(a.itemName) });
   }
   function onBName(key: string, v: string) {
     const b = borrowerByName.get(v.trim());
@@ -88,15 +110,18 @@ export function LoanArchiveClient({
     if (!dateOk) { setErr("대여일자 형식을 확인하세요(예: 251119 또는 25.11.19)."); return; }
     if (!retOk) { setErr("반납일자 형식을 확인하세요."); return; }
 
-    const payload: ArchiveRow[] = filled.map((r) => ({
-      mgmtNo: r.mgmtNo.trim(),
-      itemName: r.itemName.trim(),
+    const payload: ArchiveRow[] = filled.map((r) => {
+      const a = resolveAsset(r.mgmtNo.trim());
+      return {
+      mgmtNo: a ? a.mgmtNo : r.mgmtNo.trim(),
+      itemName: (r.itemName.trim() || (a ? shortenItemName(a.itemName) : "")),
       loanedAt, reason, manager, returnedAt,
       borrower: { name: r.bName.trim(), idNo: r.bIdNo.trim(), phone: r.bPhone.trim() },
       returner: r.rDiff
         ? { name: r.rName.trim(), idNo: r.rIdNo.trim(), phone: r.rPhone.trim() }
         : { name: r.bName.trim(), idNo: r.bIdNo.trim(), phone: r.bPhone.trim() },
-    }));
+      };
+    });
 
     setBusy(true);
     const res = await createArchiveLoansAction(payload);
@@ -148,7 +173,7 @@ export function LoanArchiveClient({
         </div>
         <ul className="divide-y divide-black/[0.05]">
           {rows.map((r, i) => {
-            const found = !!assetByMgmt.get(r.mgmtNo.trim());
+            const found = !!resolveAsset(r.mgmtNo.trim());
             return (
               <li key={r.key} className="px-5 py-3">
                 <div className="flex items-start gap-3">
@@ -156,7 +181,7 @@ export function LoanArchiveClient({
                   <div className="min-w-0 flex-1 space-y-2">
                     {/* 관리번호 → 품명 */}
                     <div className="grid gap-2 sm:grid-cols-[1fr_1fr]">
-                      <Input value={r.mgmtNo} onChange={(e) => onMgmt(r.key, e.target.value)} placeholder="관리번호 (예: [515]2025…)" className="font-mono text-[13px]" />
+                      <Input value={r.mgmtNo} onChange={(e) => onMgmt(r.key, e.target.value)} onBlur={(e) => onMgmtBlur(r.key, e.target.value)} placeholder="관리번호 또는 대괄호 숫자(예: 515)" className="font-mono text-[13px]" />
                       <Input value={r.itemName} onChange={(e) => patch(r.key, { itemName: e.target.value })}
                         placeholder={r.mgmtNo.trim() && !found ? "자산 없음 — 품명 직접 입력" : "품명(자동)"} />
                     </div>
