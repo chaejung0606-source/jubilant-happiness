@@ -164,6 +164,10 @@ function UserBox({ user }: { user?: ShellUser | null }) {
 function FooterNote({ connected }: { connected: boolean }) {
   return (
     <div className="mt-4 space-y-2">
+      <div className="rounded-2xl bg-card px-3 py-2.5 ring-1 ring-black/[0.04]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/sdu-logo-stacked.png" alt="SDU 데이터보안활용 혁신융합대학 사업단" className="h-9 w-auto" />
+      </div>
       <div className="rounded-2xl bg-pastel-mint/60 px-3 py-2.5 text-[11px] leading-relaxed text-pastel-mintInk">
         {connected ? "Google Sheets 연동됨 · 실데이터" : "더미 데이터로 동작 중 · 연동 전 미리보기"}
       </div>

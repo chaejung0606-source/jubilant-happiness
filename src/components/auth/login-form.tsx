@@ -48,9 +48,9 @@ export function LoginForm() {
       <div className="w-full max-w-2xl">
         <div className="mb-8 flex flex-col items-center text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/app-icon-192.png" alt="" className="mb-3 h-16 w-16 rounded-2xl shadow-soft" />
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">COSS자산관리</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">SDU COSS 사업단</p>
+          <img src="/sdu-logo-vertical.png" alt="SDU 데이터보안활용 혁신융합대학 사업단" className="mb-4 h-24 w-auto" />
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">COSS 자산관리</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">자산 · 대여 · 소모품 관리</p>
         </div>
 
         {mode === "choose" ? (
