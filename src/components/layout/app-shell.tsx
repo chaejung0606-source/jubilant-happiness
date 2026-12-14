@@ -167,9 +167,9 @@ function FooterNote({ connected }: { connected: boolean }) {
       <div className="rounded-2xl bg-pastel-mint/60 px-3 py-2.5 text-[11px] leading-relaxed text-pastel-mintInk">
         {connected ? "Google Sheets 연동됨 · 실데이터" : "더미 데이터로 동작 중 · 연동 전 미리보기"}
       </div>
-      <div className="flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-muted-foreground">
         <span className="font-medium">COSS자산관리</span>
-        <span className="tabular-nums">v{APP_VERSION} · {APP_BUILD}</span>
+        <span className="tabular-nums">{APP_VERSION}{APP_BUILD ? ` · ${APP_BUILD}` : ""}</span>
       </div>
     </div>
   );

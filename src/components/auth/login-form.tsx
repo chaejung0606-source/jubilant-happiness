@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/form-controls";
 import { loginAction, openEntryAction } from "@/app/login/actions";
+import { APP_VERSION, APP_BUILD } from "@/lib/version";
 
 export function LoginForm() {
   const router = useRouter();
@@ -106,6 +107,10 @@ export function LoginForm() {
         )}
 
         {mode === "choose" && error && <p className="mt-3 text-center text-sm text-pastel-coralInk">{error}</p>}
+
+        <p className="mt-8 text-center text-xs text-muted-foreground">
+          플랫폼 {APP_VERSION}{APP_BUILD ? ` · 업데이트 ${APP_BUILD} 기준` : ""}
+        </p>
       </div>
     </div>
   );

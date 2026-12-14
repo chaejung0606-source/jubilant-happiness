@@ -1,3 +1,4 @@
-// 앱 버전 정보 — 좌측 메뉴 하단에 표시. 배포 시 함께 갱신.
-export const APP_VERSION = "0.2.0";
-export const APP_BUILD = "2026-11-17";
+// 플랫폼 버전·업데이트 일시 — 기준은 package.json version(빌드 시 next.config 가 환경변수로 주입).
+// 값이 없으면(환경변수 미주입) 기본값 사용.
+export const APP_VERSION = process.env.NEXT_PUBLIC_BUILD_VERSION || "v1.0.0";
+export const APP_BUILD = process.env.NEXT_PUBLIC_BUILD_DATE || "";

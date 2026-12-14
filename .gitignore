@@ -7,3 +7,6 @@ next-env.d.ts
 .env*
 !.env.example
 .DS_Store
+
+# 빌드 시각(각 빌드에서 prebuild가 생성)
+/build-info.json

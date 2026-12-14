@@ -17,6 +17,7 @@ import { StatusBadge } from "@/components/badges/status-badge";
 import { Button } from "@/components/ui/button";
 import { getAssets, getLoans, getConsumables, getPromo } from "@/data";
 import { MONTHLY, won } from "@/lib/dummy";
+import { APP_VERSION, APP_BUILD } from "@/lib/version";
 
 export default async function DashboardPage() {
   const [ASSETS, LOANS, CONSUMABLES, PROMO] = await Promise.all([
@@ -138,6 +139,10 @@ export default async function DashboardPage() {
           </ul>
         </SoftCard>
       </div>
+
+      <footer className="mt-8 border-t border-black/[0.05] pt-4 text-center text-xs text-muted-foreground">
+        {APP_VERSION} · 최종 업데이트: {APP_BUILD || "—"}
+      </footer>
     </>
   );
 }
