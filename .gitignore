@@ -10,3 +10,8 @@ next-env.d.ts
 
 # 빌드 시각(각 빌드에서 prebuild가 생성)
 /build-info.json
+
+# 개인정보 포함 데이터 CSV(대여내역·대장 등) — 커밋 금지
+/*.csv
+loans-import.csv
+대장전체*.csv
