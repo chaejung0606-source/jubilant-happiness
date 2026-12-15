@@ -7,7 +7,7 @@ import { Printer, ArrowLeft, Search, X, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toCsv, downloadCsv } from "@/lib/csv";
-import { notebookNo } from "@/lib/notebooks";
+import { notebookNo, displayMgmtNo } from "@/lib/notebooks";
 
 type AssetLite = { mgmtNo: string; itemName: string; location?: string; acquiredAt?: string };
 
@@ -130,7 +130,7 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
       연번: notebookNo(a.mgmtNo) ?? "",
       품명: a.itemName,
       구입연월일: fmtDate(a.acquiredAt),
-      QR링크: linkFor(a.mgmtNo),
+      QR링크: linkFor(displayMgmtNo(a.mgmtNo)),
       재원문구: showFund ? FUNDING_NOTE : "",
     }));
     downloadCsv(`폼텍_QR라벨_${rows.length}건.csv`, toCsv(headers, data));
@@ -224,12 +224,13 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
         <div id="label-print-area" className="ft-sheet">
           {rows.map((a, i) => {
             const meta = fmtDate(a.acquiredAt);
+            const code = displayMgmtNo(a.mgmtNo); // 노트북이면 연번, 그 외는 관리번호 그대로
             return (
               <div key={(a.mgmtNo || i) + ""} className="ft-label">
-                <div className="ft-qr"><QrSvg value={linkFor(a.mgmtNo)} logo={showLogo} /></div>
+                <div className="ft-qr"><QrSvg value={linkFor(code)} logo={showLogo} /></div>
                 <div className="ft-info">
                   <div className="ft-name">{a.itemName || "-"}</div>
-                  <div className="ft-no">{a.mgmtNo}</div>
+                  <div className="ft-no">{code}</div>
                   {meta && <div className="ft-meta">{meta}</div>}
                   {showFund && <div className="ft-fund">{FUNDING_NOTE}</div>}
                 </div>
