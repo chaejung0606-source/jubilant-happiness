@@ -3,9 +3,11 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
-import { Printer, ArrowLeft, Search, X } from "lucide-react";
+import { Printer, ArrowLeft, Search, X, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { toCsv, downloadCsv } from "@/lib/csv";
+import { notebookNo } from "@/lib/notebooks";
 
 type AssetLite = { mgmtNo: string; itemName: string; location?: string; acquiredAt?: string };
 
@@ -120,6 +122,20 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
 
   const pages = Math.max(1, Math.ceil(rows.length / P.perPage));
 
+  // 폼텍 라벨 프로그램용 데이터(CSV) — 폼텍에서 3102 템플릿에 불러와 QR/텍스트 필드에 매핑.
+  function exportFormtec() {
+    const headers = ["관리번호", "연번", "품명", "구입연월일", "QR링크", "재원문구"];
+    const data = rows.map((a) => ({
+      관리번호: a.mgmtNo,
+      연번: notebookNo(a.mgmtNo) ?? "",
+      품명: a.itemName,
+      구입연월일: fmtDate(a.acquiredAt),
+      QR링크: linkFor(a.mgmtNo),
+      재원문구: showFund ? FUNDING_NOTE : "",
+    }));
+    downloadCsv(`폼텍_QR라벨_${rows.length}건.csv`, toCsv(headers, data));
+  }
+
   return (
     <>
       <style>{`
@@ -194,7 +210,8 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
           재원문구 포함
         </label>
         <span className="text-sm text-muted-foreground">{rows.length}건 · {pages}장</span>
-        <Button size="sm" className="ml-auto" onClick={() => window.print()}><Printer className="h-4 w-4" /> 인쇄</Button>
+        <Button variant="outline" size="sm" className="ml-auto" onClick={exportFormtec} disabled={rows.length === 0}><Download className="h-4 w-4" /> 폼텍 CSV</Button>
+        <Button size="sm" onClick={() => window.print()}><Printer className="h-4 w-4" /> 인쇄</Button>
       </div>
 
       <p className="no-print mb-4 text-xs leading-relaxed text-muted-foreground">
