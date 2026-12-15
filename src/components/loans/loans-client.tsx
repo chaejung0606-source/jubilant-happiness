@@ -12,6 +12,7 @@ import { Field } from "@/components/ui/form-controls";
 import { SignaturePad } from "@/components/ui/signature-pad";
 import { CameraScanner } from "@/components/ui/camera-scanner";
 import { createLoansAction, returnLoanAction, returnLoansAction, deleteLoanAction } from "@/app/loans/actions";
+import { NOTEBOOKS } from "@/lib/notebooks";
 import { todayKst } from "@/lib/diff";
 import type { LoanRow } from "@/lib/dummy";
 import type { Tone } from "@/lib/status";
@@ -73,11 +74,13 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
   const [scanPick, setScanPick] = React.useState<Set<string>>(new Set());
 
   const selectedKeys = React.useMemo(() => new Set(selected.map((a) => a.mgmtNo + "|" + a.itemName)), [selected]);
+  // 대여 검색 대상 = 실제 자산 + 노트북(번호 1~45로 인식). 노트북은 번호가 곧 관리번호.
+  const lendAssets = React.useMemo(() => [...assets, ...NOTEBOOKS], [assets]);
   const assetByMgmt = React.useMemo(() => {
     const m = new Map<string, AssetLite>();
-    for (const a of assets) if (a.mgmtNo) m.set(a.mgmtNo.trim(), a);
+    for (const a of lendAssets) if (a.mgmtNo) m.set(a.mgmtNo.trim(), a);
     return m;
-  }, [assets]);
+  }, [lendAssets]);
   const activeLoanByMgmt = React.useMemo(() => {
     const m = new Map<string, LoanRow>();
     for (const l of loans) if (l.status !== "반납완료" && l.mgmtNo && !m.has(l.mgmtNo.trim())) m.set(l.mgmtNo.trim(), l);
@@ -139,10 +142,10 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
   const pickResults = React.useMemo(() => {
     const q = pickQuery.trim().toLowerCase();
     const base = q
-      ? assets.filter((a) => a.mgmtNo.toLowerCase().includes(q) || a.itemName.toLowerCase().includes(q))
-      : assets;
+      ? lendAssets.filter((a) => a.mgmtNo.toLowerCase().includes(q) || a.itemName.toLowerCase().includes(q))
+      : lendAssets;
     return base.filter((a) => !selectedKeys.has(a.mgmtNo + "|" + a.itemName)).slice(0, 40);
-  }, [assets, pickQuery, selectedKeys]);
+  }, [lendAssets, pickQuery, selectedKeys]);
 
   const counts = React.useMemo(() => {
     let active = 0, returned = 0;
@@ -164,6 +167,24 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
   }, [loans, tab, query]);
 
   const checkableIds = React.useMemo(() => rows.filter((l) => l.status !== "반납완료" && l.id).map((l) => l.id as string), [rows]);
+
+  // 같은 대여자(이름+학번/사번)가 같은 날 대여한 건을 하나의 '대여 건'으로 묶는다(개별 기록은 그대로).
+  const grouped = React.useMemo(() => {
+    const map = new Map<string, LoanRow[]>();
+    const order: string[] = [];
+    for (const l of rows) {
+      const k = (l.borrower || "") + "|" + (l.idNo || "") + "|" + (l.loanedAt || "");
+      if (!map.has(k)) { map.set(k, []); order.push(k); }
+      map.get(k)!.push(l);
+    }
+    return order.map((k) => ({ key: k, items: map.get(k)! }));
+  }, [rows]);
+
+  function checkGroup(items: LoanRow[]) {
+    const ids = items.filter((l) => l.status !== "반납완료" && l.id).map((l) => l.id as string);
+    if (!ids.length) return;
+    setChecked((c) => { const n = new Set(c); ids.forEach((id) => n.add(id)); return n; });
+  }
 
   function set<K extends keyof Form>(k: K, v: string) {
     setForm((f) => ({ ...f, [k]: v }));
@@ -492,26 +513,50 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && (
+              {grouped.length === 0 && (
                 <tr><td colSpan={9} className="px-5 py-10 text-center text-muted-foreground">해당하는 대여 내역이 없습니다.</td></tr>
               )}
-              {rows.map((l) => {
+              {grouped.map((g) => {
+                const inGroup = g.items.length > 1;
+                const head = g.items[0];
+                const hasActive = g.items.some((l) => l.status !== "반납완료" && l.id);
+                return (
+                <React.Fragment key={g.key}>
+                  {inGroup && (
+                    <tr className="border-b border-black/[0.04] bg-accent/40">
+                      <td className="px-4 py-2">
+                        {hasActive && (
+                          <input type="checkbox" checked={g.items.every((l) => l.status === "반납완료" || !!(l.id && checked.has(l.id)))} onChange={() => checkGroup(g.items)} className="h-4 w-4 cursor-pointer accent-primary" title="이 대여 건 전체 선택" />
+                        )}
+                      </td>
+                      <td colSpan={8} className="px-5 py-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+                          <span className="font-semibold text-foreground">{head.borrower || "—"}</span>
+                          {head.idNo && <span className="text-muted-foreground">({head.idNo})</span>}
+                          <span className="text-muted-foreground">· 대여 {head.loanedAt || "—"}</span>
+                          {head.reason && <span className="text-muted-foreground">· {head.reason}</span>}
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{g.items.length}건</span>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  {g.items.map((l) => {
                 const rowBusy = !!l.id && busy === l.id;
                 const returned = l.status === "반납완료";
                 const dd = returned ? null : dday(l.dueAt);
                 const rowTint = dd?.over ? "bg-pastel-coral/20" : dd?.near ? "bg-pastel-apricot/30" : "";
                 const isChecked = !!l.id && checked.has(l.id);
                 return (
-                  <tr key={(l.id || l.mgmtNo) + l.borrower + l.loanedAt} className={"border-b border-black/[0.04] hover:bg-accent/60 " + rowTint}>
+                  <tr key={(l.id || l.mgmtNo) + l.borrower + l.loanedAt} className={"border-b border-black/[0.04] hover:bg-accent/60 " + rowTint + (inGroup ? " border-l-2 border-l-primary/40" : "")}>
                     <td className="px-4 py-3">
                       {!returned && l.id && (
                         <input type="checkbox" checked={isChecked} onChange={() => toggleCheck(l.id as string)} className="h-4 w-4 cursor-pointer accent-primary" />
                       )}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3 font-mono text-[13px] text-foreground/80">{l.mgmtNo}</td>
-                    <td className="px-5 py-3 font-medium text-foreground">{l.itemName}</td>
-                    <td className="whitespace-nowrap px-5 py-3 text-foreground/80">{l.borrower}</td>
-                    <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">{l.idNo || "—"}</td>
+                    <td className={"px-5 py-3 font-medium text-foreground" + (inGroup ? " pl-8" : "")}>{l.itemName}</td>
+                    <td className="whitespace-nowrap px-5 py-3 text-foreground/80">{inGroup ? <span className="text-muted-foreground/60">↳</span> : l.borrower}</td>
+                    <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">{inGroup ? "" : (l.idNo || "—")}</td>
                     <td className="whitespace-nowrap px-5 py-3 tabular-nums text-muted-foreground">{l.dueAt}</td>
                     <td className="px-5 py-3">
                       {returned ? <span className="text-xs text-muted-foreground">반납 {l.returnedAt}</span>
@@ -546,6 +591,9 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
                       )}
                     </td>
                   </tr>
+                );
+                  })}
+                </React.Fragment>
                 );
               })}
             </tbody>
