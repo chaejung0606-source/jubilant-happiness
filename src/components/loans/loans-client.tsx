@@ -12,7 +12,7 @@ import { Field } from "@/components/ui/form-controls";
 import { SignaturePad } from "@/components/ui/signature-pad";
 import { CameraScanner } from "@/components/ui/camera-scanner";
 import { createLoansAction, returnLoansAction, deleteLoanAction } from "@/app/loans/actions";
-import { NOTEBOOKS } from "@/lib/notebooks";
+import { NOTEBOOKS, displayMgmtNo } from "@/lib/notebooks";
 import { todayKst } from "@/lib/diff";
 import type { LoanRow } from "@/lib/dummy";
 import type { Tone } from "@/lib/status";
@@ -540,7 +540,7 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
                     <td className="px-5 py-3 align-top font-mono text-[13px] text-foreground/80">
                       <div className="flex flex-wrap gap-1">
                         {g.mgmtNos.map((m, i) => (
-                          <span key={m + i} className="rounded bg-black/[0.04] px-1.5 py-0.5 leading-5">{m}</span>
+                          <span key={m + i} className="rounded bg-black/[0.04] px-1.5 py-0.5 leading-5">{displayMgmtNo(m)}</span>
                         ))}
                       </div>
                     </td>

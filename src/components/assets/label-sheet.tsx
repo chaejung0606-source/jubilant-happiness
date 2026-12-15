@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
-import { Printer, ArrowLeft, Search } from "lucide-react";
+import { Printer, ArrowLeft, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -77,9 +77,20 @@ function QrSvg({ value, logo }: { value: string; logo?: boolean }) {
   );
 }
 
+/** 관리번호 [N]… 의 N(일련번호). 숫자만인 경우(노트북 연번)도 그 숫자. 없으면 null. */
+function serialOf(mgmtNo: string): number | null {
+  const t = (mgmtNo || "").trim();
+  const m = t.match(/^\[(\d+)\]/);
+  if (m) return parseInt(m[1], 10);
+  if (/^\d+$/.test(t)) return parseInt(t, 10);
+  return null;
+}
+
 export function LabelSheet({ assets }: { assets: AssetLite[] }) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
+  const [fromNo, setFromNo] = React.useState("");
+  const [toNo, setToNo] = React.useState("");
   const [showFund, setShowFund] = React.useState(true);
   const [showLogo, setShowLogo] = React.useState(true);
   const [presetKey, setPresetKey] = React.useState<keyof typeof PRESETS>("3102");
@@ -91,9 +102,21 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
 
   const rows = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = assets.filter((a) => a.mgmtNo);
-    return q ? list.filter((a) => (a.mgmtNo + " " + a.itemName + " " + (a.location ?? "")).toLowerCase().includes(q)) : list;
-  }, [assets, query]);
+    const from = fromNo.trim() ? parseInt(fromNo, 10) : null;
+    const to = toNo.trim() ? parseInt(toNo, 10) : null;
+    let list = assets.filter((a) => a.mgmtNo);
+    if (from !== null || to !== null) {
+      list = list.filter((a) => {
+        const s = serialOf(a.mgmtNo);          // 관리번호 [N]… 의 N (또는 숫자)
+        if (s === null) return false;
+        if (from !== null && s < from) return false;
+        if (to !== null && s > to) return false;
+        return true;
+      });
+    }
+    if (q) list = list.filter((a) => (a.mgmtNo + " " + a.itemName + " " + (a.location ?? "")).toLowerCase().includes(q));
+    return list;
+  }, [assets, query, fromNo, toNo]);
 
   const pages = Math.max(1, Math.ceil(rows.length / P.perPage));
 
@@ -143,9 +166,16 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
 
       <div className="no-print mb-4 flex flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" onClick={() => router.push("/assets")}><ArrowLeft className="h-4 w-4" /> 자산으로</Button>
-        <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
+        <div className="relative min-w-[160px] flex-1 sm:max-w-[220px]">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="pl-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="관리번호·품명·장소로 필터" />
+        </div>
+        <div className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1 text-xs text-muted-foreground ring-1 ring-black/[0.06]">
+          <span>번호</span>
+          <Input type="number" value={fromNo} onChange={(e) => setFromNo(e.target.value)} placeholder="시작" className="h-8 w-16" inputMode="numeric" />
+          <span>~</span>
+          <Input type="number" value={toNo} onChange={(e) => setToNo(e.target.value)} placeholder="끝" className="h-8 w-16" inputMode="numeric" />
+          {(fromNo || toNo) && <button type="button" onClick={() => { setFromNo(""); setToNo(""); }} className="ml-0.5 rounded p-0.5 hover:bg-accent" title="범위 해제"><X className="h-3.5 w-3.5" /></button>}
         </div>
         <div className="flex items-center gap-1.5">
           {(Object.keys(PRESETS) as (keyof typeof PRESETS)[]).map((k) => (

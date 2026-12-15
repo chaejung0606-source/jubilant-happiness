@@ -13,6 +13,7 @@ import { Field, NativeSelect } from "@/components/ui/form-controls";
 import { ASSET_STATUS_OPTIONS } from "@/data/map";
 import { createAssetAction, updateAssetAction, deleteAssetAction } from "@/app/assets/actions";
 import { toCsv, downloadCsv } from "@/lib/csv";
+import { notebookNo } from "@/lib/notebooks";
 import { diffSummary, ASSET_DIFF_FIELDS, todayKst } from "@/lib/diff";
 import type { AssetRow } from "@/lib/dummy";
 import { won } from "@/lib/dummy";
@@ -76,7 +77,7 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
       if (statusF !== "전체" && a.status !== statusF) return false;
       if (catF !== "전체" && a.category !== catF) return false;
       if (!term) return true;
-      return [a.mgmtNo, a.tagNo ?? "", a.itemName, a.spec ?? "", a.category, a.user ?? "", a.location, a.status]
+      return [a.mgmtNo, notebookNo(a.mgmtNo) ? "연번 " + notebookNo(a.mgmtNo) : "", a.tagNo ?? "", a.itemName, a.spec ?? "", a.category, a.user ?? "", a.location, a.status]
         .join(" ").toLowerCase().includes(term);
     });
   }, [q, statusF, catF, initial]);
@@ -235,7 +236,10 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
             <tbody>
               {pageRows.map((a, i) => (
                 <tr key={a.id ?? a.mgmtNo + i} onDoubleClick={() => setDetail(a)} title="더블클릭하면 상세·수정" className="cursor-pointer select-none border-b border-black/[0.04] transition-colors hover:bg-accent/60">
-                  <td className="whitespace-nowrap px-5 py-3 font-mono text-[13px] text-foreground/80">{a.mgmtNo}</td>
+                  <td className="whitespace-nowrap px-5 py-3 font-mono text-[13px] text-foreground/80">
+                    {a.mgmtNo}
+                    {notebookNo(a.mgmtNo) && <span className="ml-2 rounded-md bg-pastel-mint/60 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-pastel-mintInk">연번 {notebookNo(a.mgmtNo)}</span>}
+                  </td>
                   <td className="whitespace-nowrap px-5 py-3 font-mono text-[12px] text-muted-foreground">{a.tagNo || "—"}</td>
                   <td className="whitespace-nowrap px-5 py-3 font-medium text-foreground">
                     <button type="button" className="text-left hover:text-primary hover:underline" onClick={() => setDetail(a)}>{a.itemName}</button>
