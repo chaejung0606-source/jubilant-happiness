@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import jsQR from "jsqr";
-import { X, Camera, SwitchCamera } from "lucide-react";
+import { X, Camera, SwitchCamera, Plus } from "lucide-react";
 
 type ScanResult = { ok: boolean; message: string };
 
@@ -13,8 +14,7 @@ interface BarcodeDetectorLike {
 /**
  * 카메라로 QR 을 연속 스캔하는 오버레이.
  * - 안드로이드/크롬: 네이티브 BarcodeDetector(고속). 그 외: jsQR 폴백.
- * - onScan 은 인식값을 받아 {ok,message} 를 돌려주고, 그 메시지를 잠깐 표시한다.
- * - 같은 코드 연속 인식은 1.5초간 무시(중복 방지).
+ * - 카메라가 안 될 때(권한 거부·인앱 브라우저 등)도 '직접 입력'으로 추가 가능.
  */
 export function CameraScanner({
   onScan, onClose, title = "QR 스캔", hint,
@@ -26,8 +26,14 @@ export function CameraScanner({
   const lastRef = React.useRef<{ code: string; t: number }>({ code: "", t: 0 });
   const [facing, setFacing] = React.useState<"environment" | "user">("environment");
   const [error, setError] = React.useState("");
+  const [ready, setReady] = React.useState(false);
+  const [retry, setRetry] = React.useState(0);
+  const [manual, setManual] = React.useState("");
   const [toast, setToast] = React.useState<ScanResult | null>(null);
   const toastTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 본문 컨테이너의 transform(등장 애니메이션) 때문에 fixed 가 갇히지 않도록 body 로 포털.
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => { setMounted(true); }, []);
 
   const handle = React.useCallback((code: string) => {
     const now = Date.now();
@@ -46,14 +52,20 @@ export function CameraScanner({
     const detector: BarcodeDetectorLike | null = BD ? new BD({ formats: ["qr_code"] }) : null;
 
     async function start() {
+      setError(""); setReady(false);
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setError("이 브라우저에서는 카메라를 쓸 수 없습니다. Chrome·삼성인터넷·Safari 등 기본 브라우저로 열거나, 아래에 번호를 직접 입력하세요.");
+        return;
+      }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
         if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
         streamRef.current = stream;
         if (video) { video.srcObject = stream; await video.play().catch(() => {}); }
+        setReady(true);
         loop();
       } catch {
-        setError("카메라를 열 수 없습니다. 브라우저 카메라 권한을 허용했는지 확인하세요(HTTPS 필요).");
+        setError("카메라를 열 수 없습니다. 카메라 권한을 허용했는지 확인하세요. 카카오톡·네이버 등 앱 안의 브라우저면 기본 브라우저(Chrome·삼성인터넷)로 열어주세요. 안 되면 아래에 번호를 직접 입력하세요.");
       }
     }
 
@@ -90,16 +102,27 @@ export function CameraScanner({
       if (toastTimer.current) clearTimeout(toastTimer.current);
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  }, [facing, handle]);
+  }, [facing, handle, retry]);
 
-  return (
+  function submitManual(e: React.FormEvent) {
+    e.preventDefault();
+    const v = manual.trim();
+    if (!v) return;
+    handle(v);
+    setManual("");
+  }
+
+  if (!mounted) return null;
+  return createPortal((
     <div className="fixed inset-0 z-[60] flex flex-col bg-black/90" role="dialog" aria-modal="true">
       <div className="flex items-center justify-between px-4 py-3 text-white">
         <div className="flex items-center gap-2 text-sm font-semibold"><Camera className="h-5 w-5" /> {title}</div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setFacing((f) => (f === "environment" ? "user" : "environment"))} className="grid h-10 w-10 place-items-center rounded-xl bg-white/15 hover:bg-white/25" title="카메라 전환">
-            <SwitchCamera className="h-5 w-5" />
-          </button>
+          {!error && (
+            <button onClick={() => setFacing((f) => (f === "environment" ? "user" : "environment"))} className="grid h-10 w-10 place-items-center rounded-xl bg-white/15 hover:bg-white/25" title="카메라 전환">
+              <SwitchCamera className="h-5 w-5" />
+            </button>
+          )}
           <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-xl bg-white/15 hover:bg-white/25" title="닫기">
             <X className="h-5 w-5" />
           </button>
@@ -108,13 +131,16 @@ export function CameraScanner({
 
       <div className="relative flex flex-1 items-center justify-center overflow-hidden">
         {error ? (
-          <p className="max-w-xs px-6 text-center text-sm text-white/90">{error}</p>
+          <div className="max-w-xs px-6 text-center">
+            <p className="text-sm leading-relaxed text-white/90">{error}</p>
+            <button onClick={() => setRetry((n) => n + 1)} className="mt-4 rounded-xl bg-white/20 px-4 py-2 text-sm font-semibold text-white hover:bg-white/30">카메라 다시 시도</button>
+          </div>
         ) : (
           <>
-            <video ref={videoRef} playsInline muted className="max-h-full max-w-full object-contain" />
+            <video ref={videoRef} autoPlay playsInline muted className="max-h-full max-w-full object-contain" />
             <canvas ref={canvasRef} className="hidden" />
-            {/* 조준 프레임 */}
-            <div className="pointer-events-none absolute h-56 w-56 rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+            {!ready && <p className="absolute px-6 text-center text-sm text-white/80">카메라 여는 중… 권한 요청이 뜨면 <b>허용</b>을 눌러주세요.</p>}
+            {ready && <div className="pointer-events-none absolute h-56 w-56 rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />}
           </>
         )}
         {toast && (
@@ -124,9 +150,19 @@ export function CameraScanner({
         )}
       </div>
 
-      <div className="px-4 py-4 text-center text-xs text-white/70">
-        {hint || "QR을 사각 틀 안에 비추세요. 연속으로 여러 개 스캔할 수 있습니다."}
+      {/* 직접 입력 — 카메라가 안 되거나 QR이 없을 때 번호/관리번호로 추가 */}
+      <div className="px-4 pb-4 pt-2">
+        <form onSubmit={submitManual} className="mx-auto flex max-w-sm gap-2">
+          <input
+            value={manual} onChange={(e) => setManual(e.target.value)}
+            placeholder="직접 입력: 노트북 연번 또는 관리번호"
+            className="flex-1 rounded-xl bg-white/15 px-3 py-2.5 text-sm text-white placeholder:text-white/45 outline-none ring-1 ring-white/20 focus:ring-white/40"
+            inputMode="text" autoComplete="off"
+          />
+          <button type="submit" className="flex items-center gap-1 rounded-xl bg-white/20 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/30"><Plus className="h-4 w-4" /> 추가</button>
+        </form>
+        <p className="mx-auto mt-2 max-w-sm text-center text-xs text-white/60">{hint || "QR을 사각 틀 안에 비추거나, 번호를 직접 입력해 추가하세요. 연속으로 여러 개 가능."}</p>
       </div>
     </div>
-  );
+  ), document.body);
 }

@@ -61,7 +61,9 @@ const config: Config = {
         "neu-inset": "inset 4px 4px 8px rgba(150, 130, 100, 0.18), inset -4px -4px 8px rgba(255, 255, 255, 0.75)",
       },
       keyframes: {
-        "fade-in-up": { from: { opacity: "0", transform: "translateY(8px)" }, to: { opacity: "1", transform: "translateY(0)" } },
+        // 주의: to 에 transform 을 두면(translateY(0)) fill 'both' 로 잔존해 본문이 fixed 포함블록이 됨
+        // → 모달·카메라 오버레이가 화면 전체를 못 덮음. 끝 상태엔 transform 을 두지 않는다.
+        "fade-in-up": { from: { opacity: "0", transform: "translateY(8px)" }, to: { opacity: "1" } },
         float: { "0%, 100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-6px)" } },
       },
       animation: { "fade-in-up": "fade-in-up 0.4s ease-out both", float: "float 4s ease-in-out infinite" },
