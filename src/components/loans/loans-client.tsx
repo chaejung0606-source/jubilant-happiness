@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/form-controls";
 import { SignaturePad } from "@/components/ui/signature-pad";
 import { CameraScanner } from "@/components/ui/camera-scanner";
-import { createLoansAction, returnLoanAction, returnLoansAction, deleteLoanAction } from "@/app/loans/actions";
+import { createLoansAction, returnLoansAction, deleteLoanAction } from "@/app/loans/actions";
 import { NOTEBOOKS } from "@/lib/notebooks";
 import { todayKst } from "@/lib/diff";
 import type { LoanRow } from "@/lib/dummy";
@@ -168,22 +168,53 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
 
   const checkableIds = React.useMemo(() => rows.filter((l) => l.status !== "반납완료" && l.id).map((l) => l.id as string), [rows]);
 
-  // 같은 대여자(이름+학번/사번)가 같은 날 대여한 건을 하나의 '대여 건'으로 묶는다(개별 기록은 그대로).
-  const grouped = React.useMemo(() => {
+  // 같은 대여자(이름+학번/사번)·같은 날·같은 품명을 한 행으로 합친다(개별 기록은 그대로 유지).
+  // 관리번호 칸에는 그 품명으로 대여한 개별 식별자들을 모두 표시(노트북이면 연번, 그 외는 관리번호).
+  const mergedRows = React.useMemo(() => {
     const map = new Map<string, LoanRow[]>();
     const order: string[] = [];
     for (const l of rows) {
-      const k = (l.borrower || "") + "|" + (l.idNo || "") + "|" + (l.loanedAt || "");
+      const bucket = l.status === "반납완료" ? "R" : "A";
+      const k = [l.borrower || "", l.idNo || "", l.loanedAt || "", l.itemName || "", bucket].join("|#|");
       if (!map.has(k)) { map.set(k, []); order.push(k); }
       map.get(k)!.push(l);
     }
-    return order.map((k) => ({ key: k, items: map.get(k)! }));
+    return order.map((k) => {
+      const items = map.get(k)!;
+      return {
+        key: k, items, head: items[0],
+        ids: items.filter((l) => l.id).map((l) => l.id as string),
+        mgmtNos: items.map((l) => l.mgmtNo).filter(Boolean),
+      };
+    });
   }, [rows]);
 
-  function checkGroup(items: LoanRow[]) {
-    const ids = items.filter((l) => l.status !== "반납완료" && l.id).map((l) => l.id as string);
+  function toggleRowCheck(ids: string[]) {
     if (!ids.length) return;
-    setChecked((c) => { const n = new Set(c); ids.forEach((id) => n.add(id)); return n; });
+    setChecked((c) => {
+      const n = new Set(c);
+      const allIn = ids.every((id) => n.has(id));
+      ids.forEach((id) => (allIn ? n.delete(id) : n.add(id)));
+      return n;
+    });
+  }
+  async function doReturnRow(key: string, ids: string[]) {
+    if (!ids.length) { setError("식별자가 없어 반납할 수 없습니다(시트 연동 필요)."); return; }
+    setError(""); setBusy(key);
+    const r = await returnLoansAction(ids, todayKst(), returnBy.trim());
+    setBusy("");
+    if (r.ok === 0) { setError(r.error || "반납 처리에 실패했습니다."); return; }
+    setReturnId(""); setReturnBy("");
+    router.refresh();
+  }
+  async function doDeleteRow(key: string, ids: string[]) {
+    if (!ids.length) return;
+    setError(""); setBusy(key);
+    let fail = 0;
+    for (const id of ids) { const r = await deleteLoanAction(id); if (!r.ok) fail++; }
+    setBusy(""); setConfirmId("");
+    if (fail) setError(`${fail}건 삭제에 실패했습니다.`);
+    router.refresh();
   }
 
   function set<K extends keyof Form>(k: K, v: string) {
@@ -228,17 +259,6 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     router.refresh();
   }
 
-  async function doReturn(l: LoanRow) {
-    if (!l.id) { setError("이 대여 건은 식별자(id)가 없어 반납 처리를 할 수 없습니다. 시트 연동 후 다시 시도하세요."); return; }
-    setError("");
-    setBusy(l.id);
-    const r = await returnLoanAction(l.id, todayKst(), returnBy.trim());
-    setBusy("");
-    if (!r.ok) { setError(r.error || "반납 처리에 실패했습니다."); return; }
-    setReturnId(""); setReturnBy("");
-    router.refresh();
-  }
-
   async function doBulkReturn() {
     const ids = [...checked];
     if (!ids.length) return;
@@ -273,20 +293,6 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     router.refresh();
   }
 
-  async function doDelete(l: LoanRow) {
-    if (!l.id) return;
-    setError("");
-    setBusy(l.id);
-    const r = await deleteLoanAction(l.id);
-    setBusy("");
-    setConfirmId("");
-    if (!r.ok) { setError(r.error || "삭제에 실패했습니다."); return; }
-    router.refresh();
-  }
-
-  function toggleCheck(id: string) {
-    setChecked((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  }
   function toggleAll() {
     setChecked((c) => (c.size === checkableIds.length && checkableIds.length > 0 ? new Set() : new Set(checkableIds)));
   }
@@ -513,87 +519,70 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
               </tr>
             </thead>
             <tbody>
-              {grouped.length === 0 && (
+              {mergedRows.length === 0 && (
                 <tr><td colSpan={9} className="px-5 py-10 text-center text-muted-foreground">해당하는 대여 내역이 없습니다.</td></tr>
               )}
-              {grouped.map((g) => {
-                const inGroup = g.items.length > 1;
-                const head = g.items[0];
-                const hasActive = g.items.some((l) => l.status !== "반납완료" && l.id);
-                return (
-                <React.Fragment key={g.key}>
-                  {inGroup && (
-                    <tr className="border-b border-black/[0.04] bg-accent/40">
-                      <td className="px-4 py-2">
-                        {hasActive && (
-                          <input type="checkbox" checked={g.items.every((l) => l.status === "반납완료" || !!(l.id && checked.has(l.id)))} onChange={() => checkGroup(g.items)} className="h-4 w-4 cursor-pointer accent-primary" title="이 대여 건 전체 선택" />
-                        )}
-                      </td>
-                      <td colSpan={8} className="px-5 py-2">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-                          <span className="font-semibold text-foreground">{head.borrower || "—"}</span>
-                          {head.idNo && <span className="text-muted-foreground">({head.idNo})</span>}
-                          <span className="text-muted-foreground">· 대여 {head.loanedAt || "—"}</span>
-                          {head.reason && <span className="text-muted-foreground">· {head.reason}</span>}
-                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{g.items.length}건</span>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                  {g.items.map((l) => {
-                const rowBusy = !!l.id && busy === l.id;
+              {mergedRows.map((g) => {
+                const l = g.head;
+                const multi = g.items.length > 1;
+                const rowBusy = busy === g.key;
                 const returned = l.status === "반납완료";
                 const dd = returned ? null : dday(l.dueAt);
                 const rowTint = dd?.over ? "bg-pastel-coral/20" : dd?.near ? "bg-pastel-apricot/30" : "";
-                const isChecked = !!l.id && checked.has(l.id);
+                const allChecked = g.ids.length > 0 && g.ids.every((id) => checked.has(id));
                 return (
-                  <tr key={(l.id || l.mgmtNo) + l.borrower + l.loanedAt} className={"border-b border-black/[0.04] hover:bg-accent/60 " + rowTint + (inGroup ? " border-l-2 border-l-primary/40" : "")}>
-                    <td className="px-4 py-3">
-                      {!returned && l.id && (
-                        <input type="checkbox" checked={isChecked} onChange={() => toggleCheck(l.id as string)} className="h-4 w-4 cursor-pointer accent-primary" />
+                  <tr key={g.key} className={"border-b border-black/[0.04] hover:bg-accent/60 " + rowTint}>
+                    <td className="px-4 py-3 align-top">
+                      {!returned && g.ids.length > 0 && (
+                        <input type="checkbox" checked={allChecked} onChange={() => toggleRowCheck(g.ids)} className="h-4 w-4 cursor-pointer accent-primary" title={multi ? "이 대여 건 전체 선택" : "선택"} />
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3 font-mono text-[13px] text-foreground/80">{l.mgmtNo}</td>
-                    <td className={"px-5 py-3 font-medium text-foreground" + (inGroup ? " pl-8" : "")}>{l.itemName}</td>
-                    <td className="whitespace-nowrap px-5 py-3 text-foreground/80">{inGroup ? <span className="text-muted-foreground/60">↳</span> : l.borrower}</td>
-                    <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">{inGroup ? "" : (l.idNo || "—")}</td>
-                    <td className="whitespace-nowrap px-5 py-3 tabular-nums text-muted-foreground">{l.dueAt}</td>
-                    <td className="px-5 py-3">
+                    <td className="px-5 py-3 align-top font-mono text-[13px] text-foreground/80">
+                      <div className="flex flex-wrap gap-1">
+                        {g.mgmtNos.map((m, i) => (
+                          <span key={m + i} className="rounded bg-black/[0.04] px-1.5 py-0.5 leading-5">{m}</span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3 align-top font-medium text-foreground">
+                      {l.itemName}{multi && <span className="ml-1.5 text-xs font-semibold text-primary">×{g.items.length}</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 align-top text-foreground/80">{l.borrower}</td>
+                    <td className="whitespace-nowrap px-5 py-3 align-top text-muted-foreground">{l.idNo || "—"}</td>
+                    <td className="whitespace-nowrap px-5 py-3 align-top tabular-nums text-muted-foreground">{l.dueAt || "—"}</td>
+                    <td className="px-5 py-3 align-top">
                       {returned ? <span className="text-xs text-muted-foreground">반납 {l.returnedAt}</span>
                         : <StatusBadge label={dd!.label} tone={dd!.tone} />}
                     </td>
-                    <td className="px-5 py-3"><StatusBadge label={l.status} tone={statusTone(l.status)} /></td>
-                    <td className="px-5 py-3">
-                      {returnId === l.id ? (
+                    <td className="px-5 py-3 align-top"><StatusBadge label={l.status} tone={statusTone(l.status)} /></td>
+                    <td className="px-5 py-3 align-top">
+                      {returnId === g.key ? (
                         <div className="flex items-center justify-end gap-1.5">
                           <Input autoFocus value={returnBy} onChange={(e) => setReturnBy(e.target.value)} placeholder="반납 확인자" className="h-9 w-32" />
-                          <Button size="sm" disabled={rowBusy} onClick={() => doReturn(l)}>
+                          <Button size="sm" disabled={rowBusy} onClick={() => doReturnRow(g.key, g.ids)}>
                             {rowBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}확인
                           </Button>
                           <Button size="sm" variant="ghost" onClick={() => { setReturnId(""); setReturnBy(""); }}>취소</Button>
                         </div>
-                      ) : confirmId === l.id ? (
+                      ) : confirmId === g.key ? (
                         <div className="flex items-center justify-end gap-1.5">
-                          <Button size="sm" variant="destructive" disabled={rowBusy} onClick={() => doDelete(l)}>삭제</Button>
+                          <Button size="sm" variant="destructive" disabled={rowBusy} onClick={() => doDeleteRow(g.key, g.ids)}>{multi ? `${g.items.length}건 삭제` : "삭제"}</Button>
                           <Button size="sm" variant="ghost" onClick={() => setConfirmId("")}>취소</Button>
                         </div>
                       ) : (
                         <div className="flex items-center justify-end gap-1.5">
                           {!returned && (
-                            <Button size="sm" variant="outline" disabled={!l.id} onClick={() => { setReturnId(l.id || ""); setReturnBy(""); setError(""); }} title="반납 처리">
-                              <Undo2 className="h-4 w-4" /> 반납
+                            <Button size="sm" variant="outline" disabled={!g.ids.length} onClick={() => { setReturnId(g.key); setReturnBy(""); setError(""); }} title="반납 처리">
+                              <Undo2 className="h-4 w-4" /> 반납{multi ? ` ${g.items.length}` : ""}
                             </Button>
                           )}
-                          <Button size="sm" variant="ghost" disabled={!l.id} onClick={() => setConfirmId(l.id || "")} title="삭제">
+                          <Button size="sm" variant="ghost" disabled={!g.ids.length} onClick={() => setConfirmId(g.key)} title="삭제">
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
                       )}
                     </td>
                   </tr>
-                );
-                  })}
-                </React.Fragment>
                 );
               })}
             </tbody>
