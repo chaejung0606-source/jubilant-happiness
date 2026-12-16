@@ -8,6 +8,11 @@
 
 ## 변경 이력
 
+- **v1.1.40** (2026-12-16, 대여화면 '카메라 스캔' 검은 화면 수정) · QA 9/9 통과 + 스캐너 레이아웃 Playwright 확인
+  - 증상: 휴대폰 기본 카메라로 라벨 QR 스캔 → 대여화면 정상. 그 화면에서 '카메라 스캔'으로 자산 추가 시 미리보기가 검게 뜸
+  - 원인: v1.1.39에서 영상(video)을 `flex items-center justify-center` 부모 안에 `absolute h-full w-full object-cover`로 두어, 모바일에서 video 박스가 접히며(0높이) 검은 화면 + 반투명 배경으로 뒤 페이지가 비침
+  - 수정: 미리보기 컨테이너를 일반 블록(`relative flex-1`)으로 바꿔 video가 `inset-0`로 정확히 꽉 차게 함(390×692 확인), 배경 완전 불투명(`bg-black`), `onLoadedMetadata`에서 재생 재시도, getUserMedia 제약 단계적 완화(facingMode ideal→string→true 폴백). 안 될 때 '직접 입력(연번·관리번호)'은 그대로 사용 가능
+
 - **v1.1.39** (2026-12-16, 스캔값 URL→코드 추출 + 카메라 프리뷰 전체화면) · QA 9/9 통과
   - 라벨 QR이 딥링크 URL(`/l?c=…`)을 담고 있어 앱 카메라로 스캔하면 "미등록 관리번호: https://…" 로 뜨던 문제: `extractScanCode()` 로 URL의 `c`/`code` 파라미터만 뽑아 매칭(노트북 연번/관리번호 정상 인식). scanLend·scanReturn 에 적용
   - 카메라 미리보기가 `object-contain` 이라 세로 화면에서 레터박스(가운데 작은 띠)로 이상하게 보이던 것 → `object-cover` 전체화면 채움으로 일반 카메라 앱처럼 표시

@@ -57,16 +57,28 @@ export function CameraScanner({
         setError("이 브라우저에서는 카메라를 쓸 수 없습니다. Chrome·삼성인터넷·Safari 등 기본 브라우저로 열거나, 아래에 번호를 직접 입력하세요.");
         return;
       }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
-        if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
-        streamRef.current = stream;
-        if (video) { video.srcObject = stream; await video.play().catch(() => {}); }
-        setReady(true);
-        loop();
-      } catch {
-        setError("카메라를 열 수 없습니다. 카메라 권한을 허용했는지 확인하세요. 카카오톡·네이버 등 앱 안의 브라우저면 기본 브라우저(Chrome·삼성인터넷)로 열어주세요. 안 되면 아래에 번호를 직접 입력하세요.");
+      // 일부 기기/브라우저는 facingMode 객체 제약에서 검은 화면이 되므로 단계적으로 완화한다.
+      const attempts: MediaStreamConstraints[] = [
+        { video: { facingMode: { ideal: facing } }, audio: false },
+        { video: { facingMode: facing }, audio: false },
+        { video: true, audio: false },
+      ];
+      let stream: MediaStream | null = null;
+      for (const c of attempts) {
+        try { stream = await navigator.mediaDevices.getUserMedia(c); break; } catch { /* 다음 제약으로 재시도 */ }
       }
+      if (!stream) {
+        setError("카메라를 열 수 없습니다. 카메라 권한을 허용했는지 확인하세요. 카카오톡·네이버 등 앱 안의 브라우저면 기본 브라우저(Chrome·삼성인터넷)로 열어주세요. 안 되면 아래에 번호를 직접 입력하세요.");
+        return;
+      }
+      if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+      streamRef.current = stream;
+      if (video) {
+        video.srcObject = stream;
+        try { await video.play(); } catch { /* onLoadedMetadata 에서 재시도 */ }
+      }
+      setReady(true);
+      loop();
     }
 
     async function loop() {
@@ -114,7 +126,7 @@ export function CameraScanner({
 
   if (!mounted) return null;
   return createPortal((
-    <div className="fixed inset-0 z-[60] flex flex-col bg-black/90" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-black" role="dialog" aria-modal="true">
       <div className="flex items-center justify-between px-4 py-3 text-white">
         <div className="flex items-center gap-2 text-sm font-semibold"><Camera className="h-5 w-5" /> {title}</div>
         <div className="flex items-center gap-2">
@@ -129,23 +141,40 @@ export function CameraScanner({
         </div>
       </div>
 
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden">
+      <div className="relative flex-1 overflow-hidden">
         {error ? (
-          <div className="max-w-xs px-6 text-center">
-            <p className="text-sm leading-relaxed text-white/90">{error}</p>
-            <button onClick={() => setRetry((n) => n + 1)} className="mt-4 rounded-xl bg-white/20 px-4 py-2 text-sm font-semibold text-white hover:bg-white/30">카메라 다시 시도</button>
+          <div className="flex h-full items-center justify-center">
+            <div className="max-w-xs px-6 text-center">
+              <p className="text-sm leading-relaxed text-white/90">{error}</p>
+              <button onClick={() => setRetry((n) => n + 1)} className="mt-4 rounded-xl bg-white/20 px-4 py-2 text-sm font-semibold text-white hover:bg-white/30">카메라 다시 시도</button>
+            </div>
           </div>
         ) : (
           <>
-            <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover" />
+            <video
+              ref={videoRef}
+              autoPlay playsInline muted
+              onLoadedMetadata={() => { videoRef.current?.play().then(() => setReady(true)).catch(() => {}); }}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
             <canvas ref={canvasRef} className="hidden" />
-            {!ready && <p className="absolute px-6 text-center text-sm text-white/80">카메라 여는 중… 권한 요청이 뜨면 <b>허용</b>을 눌러주세요.</p>}
-            {ready && <div className="pointer-events-none absolute h-56 w-56 rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />}
+            {!ready && (
+              <div className="absolute inset-0 flex items-center justify-center px-6">
+                <p className="text-center text-sm text-white/80">카메라 여는 중… 권한 요청이 뜨면 <b>허용</b>을 눌러주세요.</p>
+              </div>
+            )}
+            {ready && (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="pointer-events-none h-56 w-56 rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+              </div>
+            )}
           </>
         )}
         {toast && (
-          <div className={"absolute bottom-24 rounded-full px-4 py-2 text-sm font-semibold " + (toast.ok ? "bg-pastel-mint text-pastel-mintInk" : "bg-pastel-coral text-pastel-coralInk")}>
-            {toast.message}
+          <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4">
+            <div className={"rounded-full px-4 py-2 text-sm font-semibold " + (toast.ok ? "bg-pastel-mint text-pastel-mintInk" : "bg-pastel-coral text-pastel-coralInk")}>
+              {toast.message}
+            </div>
           </div>
         )}
       </div>
