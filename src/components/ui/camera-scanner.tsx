@@ -137,7 +137,7 @@ export function CameraScanner({
           </div>
         ) : (
           <>
-            <video ref={videoRef} autoPlay playsInline muted className="max-h-full max-w-full object-contain" />
+            <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover" />
             <canvas ref={canvasRef} className="hidden" />
             {!ready && <p className="absolute px-6 text-center text-sm text-white/80">카메라 여는 중… 권한 요청이 뜨면 <b>허용</b>을 눌러주세요.</p>}
             {ready && <div className="pointer-events-none absolute h-56 w-56 rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />}

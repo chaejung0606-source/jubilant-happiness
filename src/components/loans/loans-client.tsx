@@ -42,6 +42,30 @@ function dday(dueAt: string): { label: string; tone: Tone; near: boolean; over: 
   return { label: `D-${diff}`, tone: "mint", near: false, over: false };
 }
 
+/** 스캔값 정규화: QR이 딥링크 URL(`/l?c=…`, `/loans?code=…`)이면 코드만 뽑고, 아니면 그대로. */
+function extractScanCode(raw: string): string {
+  const t = (raw || "").trim();
+  if (!t) return t;
+  try {
+    if (/^https?:\/\//i.test(t) || t.startsWith("/")) {
+      const u = new URL(t, "https://x");
+      const c = u.searchParams.get("c") || u.searchParams.get("code");
+      if (c) return c.trim();
+    }
+  } catch {
+    /* URL 파싱 실패 시 아래 폴백 */
+  }
+  const m = t.match(/[?&](?:c|code)=([^&\s]+)/);
+  if (m) {
+    try {
+      return decodeURIComponent(m[1]).trim();
+    } catch {
+      return m[1].trim();
+    }
+  }
+  return t;
+}
+
 export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: AssetLite[] }) {
   const router = useRouter();
   const [tab, setTab] = React.useState<Tab>("active");
@@ -122,7 +146,7 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
 
   /** 대여 스캔: 관리번호 QR → 선택 목록에 담기. */
   function scanLend(code: string) {
-    const key = code.trim();
+    const key = extractScanCode(code);
     const a = assetByMgmt.get(key);
     if (!a) return { ok: false, message: `미등록 관리번호: ${key.slice(0, 24)}` };
     if (selectedKeys.has(a.mgmtNo + "|" + a.itemName)) return { ok: false, message: `이미 담김: ${a.itemName}` };
@@ -131,7 +155,7 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
   }
   /** 반납 스캔: 관리번호 QR → 반납 대상 체크. */
   function scanReturn(code: string) {
-    const key = code.trim();
+    const key = extractScanCode(code);
     const l = activeLoanByMgmt.get(key);
     if (!l) return { ok: false, message: `대여중 아님: ${key.slice(0, 24)}` };
     if (!l.id) return { ok: false, message: "식별자 없음(시트 연동 필요)" };
