@@ -181,13 +181,15 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
   }, [loans]);
 
   const rows = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
+    // 공백·쉼표로 나눈 여러 검색어 → 하나라도(OR) 어느 필드에 포함되면 매칭(여러 명 동시 검색)
+    const terms = query.trim().toLowerCase().split(/[\s,]+/).filter(Boolean);
     return loans
       .filter((l) => (tab === "active" ? l.status !== "반납완료" : tab === "returned" ? l.status === "반납완료" : true))
-      .filter((l) =>
-        !q ||
-        [l.mgmtNo, l.itemName, l.borrower, l.idNo, l.affiliation, l.phone].some((v) => (v ?? "").toLowerCase().includes(q))
-      );
+      .filter((l) => {
+        if (terms.length === 0) return true;
+        const fields = [l.mgmtNo, l.itemName, l.borrower, l.idNo, l.affiliation, l.phone].map((v) => (v ?? "").toLowerCase());
+        return terms.some((t) => fields.some((f) => f.includes(t)));
+      });
   }, [loans, tab, query]);
 
   const checkableIds = React.useMemo(() => rows.filter((l) => l.status !== "반납완료" && l.id).map((l) => l.id as string), [rows]);
@@ -504,7 +506,7 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
         </Button>
         <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="학번·이름·품명·관리번호 검색" />
+          <Input className="pl-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="학번·이름·품명·관리번호 검색 (여러 명은 띄어쓰기·쉼표)" />
         </div>
       </div>
 
