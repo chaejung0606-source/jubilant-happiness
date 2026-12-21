@@ -8,6 +8,11 @@
 
 ## 변경 이력
 
+- **v1.1.43** (2026-12-21, 카메라 스캔 첫 실행 검은화면 근본 수정 + 화질 향상) · QA 9/9 + 스트림 부착 Playwright 확인
+  - 근본 원인: CameraScanner 가 포털 `mounted` 전에는 `<video>` 를 렌더하지 않는데, 카메라 effect 는 첫 렌더(= mounted 전, video 없음)에 돌아 스트림 붙일 곳이 없었고, mounted 가 true 로 바뀌어도 effect 가 다시 안 돌아 검게 남음. ('카메라 전환'을 누르면 facing 이 바뀌며 effect 가 재실행돼 그제야 떴던 이유) → effect 에 `if (!mounted) return` 가드 + 의존성에 `mounted` 추가
+  - 화질: getUserMedia 에 1920×1080 ideal 요청(실패 시 단계적 완화), 지원 기기는 연속 초점(continuous) 적용 — 후면 카메라 흐림·저화질 개선
+  - 검증: 가짜 카메라 Playwright 로 첫 실행에 video.srcObject 부착·1920×1080·재생중(ready 4) 확인
+
 - **v1.1.42** (2026-12-21, 목록 최신순 기본 정렬 + 카메라 스캔 검은화면 추가 수정) · QA 9/9 통과
   - 자산목록: 취득일(acquiredAt) **최신순** 기본 정렬(날짜 없는 건은 뒤로) — assets-client rows
   - 대여및반납 목록: 대여일(loanedAt) **최신순** 기본 정렬(병합 행도 최신 그룹이 위로) — loans-client rows

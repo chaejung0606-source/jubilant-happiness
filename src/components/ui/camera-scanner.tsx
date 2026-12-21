@@ -52,6 +52,10 @@ export function CameraScanner({
   }, []);
 
   React.useEffect(() => {
+    // 포털 마운트(mounted) 전에는 <video> 가 아직 DOM 에 없다. 이때 스트림을 열면 video 에
+    // 붙일 곳이 없어 검게 뜨고, mounted 가 true 로 바뀌어도 이 effect 는 다시 안 돌아 영상이 안 뜬다.
+    // (그동안 '카메라 전환'을 누르면 facing 이 바뀌며 effect 가 재실행돼 그제야 영상이 떴다.)
+    if (!mounted) return;
     let cancelled = false;
     const video = videoRef.current;
     const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => BarcodeDetectorLike }).BarcodeDetector;
@@ -63,10 +67,13 @@ export function CameraScanner({
         setError("이 브라우저에서는 카메라를 쓸 수 없습니다. Chrome·삼성인터넷·Safari 등 기본 브라우저로 열거나, 아래에 번호를 직접 입력하세요.");
         return;
       }
-      // 일부 기기/브라우저는 facingMode 객체 제약에서 검은 화면이 되므로 단계적으로 완화한다.
+      // 화질: QR 인식을 위해 고해상도를 요청하고, 실패하면 단계적으로 완화한다
+      // (일부 기기/브라우저는 facingMode 객체 제약에서 검은 화면이 되므로 마지막은 video:true).
+      const hi = { width: { ideal: 1920 }, height: { ideal: 1080 } };
       const attempts: MediaStreamConstraints[] = [
+        { video: { facingMode: { ideal: facing }, ...hi }, audio: false },
+        { video: { facingMode: facing, ...hi }, audio: false },
         { video: { facingMode: { ideal: facing } }, audio: false },
-        { video: { facingMode: facing }, audio: false },
         { video: true, audio: false },
       ];
       let stream: MediaStream | null = null;
@@ -79,6 +86,14 @@ export function CameraScanner({
       }
       if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
       streamRef.current = stream;
+      // 후면 카메라 초점이 안 맞아 흐릴 때가 있어, 지원하면 연속 초점(continuous)을 켠다.
+      try {
+        const track = stream.getVideoTracks()[0];
+        const caps = track?.getCapabilities?.() as (MediaTrackCapabilities & { focusMode?: string[] }) | undefined;
+        if (track && caps?.focusMode?.includes("continuous")) {
+          await track.applyConstraints({ advanced: [{ focusMode: "continuous" } as unknown as MediaTrackConstraintSet] });
+        }
+      } catch { /* 초점 제어 미지원 무시 */ }
       if (video) {
         video.srcObject = stream;
         try { await video.play(); } catch { /* onLoadedMetadata 에서 재시도 */ }
@@ -120,7 +135,7 @@ export function CameraScanner({
       if (toastTimer.current) clearTimeout(toastTimer.current);
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  }, [facing, handle, retry]);
+  }, [facing, handle, retry, mounted]);
 
   function submitManual(e: React.FormEvent) {
     e.preventDefault();
