@@ -144,6 +144,14 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** 대여 스캔 미리보기: 코드가 어떤 물품인지(담기 전) 확인용 — 상태를 바꾸지 않는다. */
+  function describeLend(code: string): { ok: boolean; label: string; message?: string } {
+    const key = extractScanCode(code);
+    const a = assetByMgmt.get(key);
+    if (!a) return { ok: false, label: "", message: `미등록 관리번호: ${key.slice(0, 24)}` };
+    if (selectedKeys.has(a.mgmtNo + "|" + a.itemName)) return { ok: false, label: a.itemName, message: `이미 담김: ${a.itemName}` };
+    return { ok: true, label: a.itemName };
+  }
   /** 대여 스캔: 관리번호 QR → 선택 목록에 담기. */
   function scanLend(code: string) {
     const key = extractScanCode(code);
@@ -622,9 +630,11 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
         <CameraScanner
           title={scanMode === "lend" ? "대여 — QR 스캔" : "반납 — QR 스캔"}
           hint={scanMode === "lend"
-            ? "자산 QR을 비추면 대여 목록에 담깁니다. 연속 스캔 가능."
+            ? "자산 QR을 비추면 담을지 확인 창이 뜹니다. 카메라는 켜진 채로 계속 추가할 수 있습니다."
             : "대여 중인 자산 QR을 비추면 반납 대상으로 선택됩니다. 닫은 뒤 반납 확인자를 입력하세요."}
           onScan={scanMode === "lend" ? scanLend : scanReturn}
+          confirmAdd={scanMode === "lend"}
+          describeScan={scanMode === "lend" ? describeLend : undefined}
           onClose={() => setScanMode("off")}
         />
       )}

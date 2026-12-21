@@ -8,6 +8,12 @@
 
 ## 변경 이력
 
+- **v1.1.44** (2026-12-21, 대여 카메라 스캔: 담기 전 확인 + 연속 추가) · QA 9/9 통과
+  - 대여 카메라 스캔에서 코드가 잡히면 **바로 담지 않고** "이 물품을 담을까요?" 확인창(담기/취소)을 띄움. 카메라는 켜진 채로 유지되어 **연속으로 하나씩 확인하며 추가** 가능
+  - CameraScanner 에 `confirmAdd`·`describeScan` 프롭 추가: describeScan(미리보기, 상태변경 없음)으로 품명을 보여주고 담기 시 onScan 커밋. 확인 대기 중에는 새 코드 무시, 담기/취소 후 해당 코드는 잠깐 중복 방지
+  - 직접 입력은 명시적 입력이므로 확인창 없이 바로 담김. 반납 스캔은 기존대로 즉시 처리
+  - loans-client: `describeLend` 미리보기 추가, lend 모드에서만 confirmAdd 적용
+
 - **v1.1.43** (2026-12-21, 카메라 스캔 첫 실행 검은화면 근본 수정 + 화질 향상) · QA 9/9 + 스트림 부착 Playwright 확인
   - 근본 원인: CameraScanner 가 포털 `mounted` 전에는 `<video>` 를 렌더하지 않는데, 카메라 effect 는 첫 렌더(= mounted 전, video 없음)에 돌아 스트림 붙일 곳이 없었고, mounted 가 true 로 바뀌어도 effect 가 다시 안 돌아 검게 남음. ('카메라 전환'을 누르면 facing 이 바뀌며 effect 가 재실행돼 그제야 떴던 이유) → effect 에 `if (!mounted) return` 가드 + 의존성에 `mounted` 추가
   - 화질: getUserMedia 에 1920×1080 ideal 요청(실패 시 단계적 완화), 지원 기기는 연속 초점(continuous) 적용 — 후면 카메라 흐림·저화질 개선

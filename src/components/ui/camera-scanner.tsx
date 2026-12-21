@@ -17,8 +17,17 @@ interface BarcodeDetectorLike {
  * - 카메라가 안 될 때(권한 거부·인앱 브라우저 등)도 '직접 입력'으로 추가 가능.
  */
 export function CameraScanner({
-  onScan, onClose, title = "QR 스캔", hint,
-}: { onScan: (value: string) => ScanResult; onClose: () => void; title?: string; hint?: string }) {
+  onScan, onClose, title = "QR 스캔", hint, confirmAdd = false, describeScan,
+}: {
+  onScan: (value: string) => ScanResult;
+  onClose: () => void;
+  title?: string;
+  hint?: string;
+  /** 코드가 잡히면 바로 담지 않고 확인창(담기/취소)을 띄운다. */
+  confirmAdd?: boolean;
+  /** 확인창에 보여줄 미리보기(담기 전 조회, 상태 변경 없음). confirmAdd 일 때 필요. */
+  describeScan?: (code: string) => { ok: boolean; label: string; message?: string };
+}) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const streamRef = React.useRef<MediaStream | null>(null);
@@ -39,17 +48,57 @@ export function CameraScanner({
   // 부모 리렌더(딥링크 자동 담기·토스트 등)마다 카메라 스트림이 껐다 켜져 미리보기가 검게 뜬다.
   // ref 로 최신 콜백만 참조해 handle 을 고정 → 카메라 effect 는 facing/retry 로만 재시작한다.
   const onScanRef = React.useRef(onScan);
-  React.useEffect(() => { onScanRef.current = onScan; }, [onScan]);
+  const confirmRef = React.useRef(confirmAdd);
+  const describeRef = React.useRef(describeScan);
+  React.useEffect(() => {
+    onScanRef.current = onScan; confirmRef.current = confirmAdd; describeRef.current = describeScan;
+  }, [onScan, confirmAdd, describeScan]);
 
-  const handle = React.useCallback((code: string) => {
-    const now = Date.now();
-    if (code === lastRef.current.code && now - lastRef.current.t < 1500) return;
-    lastRef.current = { code, t: now };
-    const r = onScanRef.current(code);
+  // 확인 후 담기용 — 잡힌 코드를 담을지 묻는 대기 상태. ref 로도 들고 있어 스캔 루프가 즉시 참조한다.
+  const pendingRef = React.useRef<{ code: string; label: string } | null>(null);
+  const [pending, setPendingState] = React.useState<{ code: string; label: string } | null>(null);
+  const setPending = React.useCallback((p: { code: string; label: string } | null) => {
+    pendingRef.current = p; setPendingState(p);
+  }, []);
+
+  const showToast = React.useCallback((r: ScanResult) => {
     setToast(r);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 1800);
   }, []);
+
+  const handle = React.useCallback((code: string) => {
+    const now = Date.now();
+    if (code === lastRef.current.code && now - lastRef.current.t < 1500) return;
+
+    // 확인 후 담기 모드(대여): 잡히면 바로 담지 않고 확인창을 띄운다. 연속 추가를 위해 카메라는 계속 켜 둔다.
+    if (confirmRef.current && describeRef.current) {
+      if (pendingRef.current) return;            // 이미 확인 대기 중 — 다른 코드 무시
+      lastRef.current = { code, t: now };
+      const d = describeRef.current(code);
+      if (!d.ok) { showToast({ ok: false, message: d.message || "담을 수 없습니다." }); return; }
+      setPending({ code, label: d.label });
+      return;
+    }
+
+    // 즉시 처리 모드(반납 등)
+    lastRef.current = { code, t: now };
+    showToast(onScanRef.current(code));
+  }, [setPending, showToast]);
+
+  const confirmPending = React.useCallback(() => {
+    const p = pendingRef.current;
+    if (!p) return;
+    lastRef.current = { code: p.code, t: Date.now() };   // 방금 담은 코드 잠깐 중복 방지
+    setPending(null);
+    showToast(onScanRef.current(p.code));
+  }, [setPending, showToast]);
+
+  const cancelPending = React.useCallback(() => {
+    const p = pendingRef.current;
+    if (p) lastRef.current = { code: p.code, t: Date.now() };  // 방금 취소한 코드 잠깐 무시
+    setPending(null);
+  }, [setPending]);
 
   React.useEffect(() => {
     // 포털 마운트(mounted) 전에는 <video> 가 아직 DOM 에 없다. 이때 스트림을 열면 video 에
@@ -141,7 +190,8 @@ export function CameraScanner({
     e.preventDefault();
     const v = manual.trim();
     if (!v) return;
-    handle(v);
+    // 직접 입력은 사용자가 명시적으로 넣은 값이므로 확인창 없이 바로 처리한다.
+    showToast(onScanRef.current(v));
     setManual("");
   }
 
@@ -192,10 +242,23 @@ export function CameraScanner({
             )}
           </>
         )}
-        {toast && (
+        {toast && !pending && (
           <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4">
             <div className={"rounded-full px-4 py-2 text-sm font-semibold " + (toast.ok ? "bg-pastel-mint text-pastel-mintInk" : "bg-pastel-coral text-pastel-coralInk")}>
               {toast.message}
+            </div>
+          </div>
+        )}
+        {/* 담기 확인 — 코드가 잡히면 바로 담지 않고 선택하게 한다. 카메라는 켜진 채로 유지. */}
+        {pending && !error && (
+          <div className="absolute inset-x-0 bottom-4 flex justify-center px-4">
+            <div className="w-full max-w-sm rounded-2xl bg-white p-4 shadow-soft-lg">
+              <p className="text-center text-xs text-muted-foreground">이 물품을 담을까요?</p>
+              <p className="mt-1 break-keep text-center text-base font-bold text-foreground">{pending.label}</p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={cancelPending} className="flex-1 rounded-xl bg-black/[0.06] px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-black/[0.1]">취소</button>
+                <button type="button" onClick={confirmPending} className="flex-1 rounded-xl bg-pastel-mint px-4 py-2.5 text-sm font-bold text-pastel-mintInk hover:brightness-95">담기</button>
+              </div>
             </div>
           </div>
         )}
