@@ -79,7 +79,9 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
       if (!term) return true;
       return [a.mgmtNo, notebookNo(a.mgmtNo) ? "연번 " + notebookNo(a.mgmtNo) : "", a.tagNo ?? "", a.itemName, a.spec ?? "", a.category, a.user ?? "", a.location, a.status]
         .join(" ").toLowerCase().includes(term);
-    });
+    })
+      // 기본 정렬: 취득일(acquiredAt) 최신순. 날짜 없는 건은 뒤로.
+      .sort((a, b) => (b.acquiredAt || "").localeCompare(a.acquiredAt || ""));
   }, [q, statusF, catF, initial]);
 
   // 페이지네이션(10개씩)

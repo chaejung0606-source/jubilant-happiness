@@ -35,15 +35,21 @@ export function CameraScanner({
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => { setMounted(true); }, []);
 
+  // onScan(스캔 콜백)은 부모가 리렌더할 때마다 새 함수로 바뀐다. 이를 effect 의존성에 두면
+  // 부모 리렌더(딥링크 자동 담기·토스트 등)마다 카메라 스트림이 껐다 켜져 미리보기가 검게 뜬다.
+  // ref 로 최신 콜백만 참조해 handle 을 고정 → 카메라 effect 는 facing/retry 로만 재시작한다.
+  const onScanRef = React.useRef(onScan);
+  React.useEffect(() => { onScanRef.current = onScan; }, [onScan]);
+
   const handle = React.useCallback((code: string) => {
     const now = Date.now();
     if (code === lastRef.current.code && now - lastRef.current.t < 1500) return;
     lastRef.current = { code, t: now };
-    const r = onScan(code);
+    const r = onScanRef.current(code);
     setToast(r);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 1800);
-  }, [onScan]);
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -155,6 +161,7 @@ export function CameraScanner({
               ref={videoRef}
               autoPlay playsInline muted
               onLoadedMetadata={() => { videoRef.current?.play().then(() => setReady(true)).catch(() => {}); }}
+              onCanPlay={() => { videoRef.current?.play().then(() => setReady(true)).catch(() => {}); }}
               className="absolute inset-0 h-full w-full object-cover"
             />
             <canvas ref={canvasRef} className="hidden" />

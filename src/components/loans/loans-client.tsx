@@ -189,7 +189,9 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
         if (terms.length === 0) return true;
         const fields = [l.mgmtNo, l.itemName, l.borrower, l.idNo, l.affiliation, l.phone].map((v) => (v ?? "").toLowerCase());
         return terms.some((t) => fields.some((f) => f.includes(t)));
-      });
+      })
+      // 기본 정렬: 대여일(loanedAt) 최신순. 날짜 없는 건은 뒤로.
+      .sort((a, b) => (b.loanedAt || "").localeCompare(a.loanedAt || ""));
   }, [loans, tab, query]);
 
   const checkableIds = React.useMemo(() => rows.filter((l) => l.status !== "반납완료" && l.id).map((l) => l.id as string), [rows]);
