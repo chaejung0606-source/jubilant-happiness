@@ -29,6 +29,9 @@ type Form = typeof EMPTY;
 
 const statusTone = (s: string): Tone => (s === "반납완료" ? "slate" : s === "연체" ? "coral" : "sky");
 
+// 대여 확인자(처리 담당자) 드롭다운 기본 옵션 — 직접 입력도 그대로 가능.
+const LEND_BY_OPTIONS = ["임채정", "김민숙", "허아름", "방석훈", "황승재", "방주희", "전상철"];
+
 /** 반납예정일 기준 D-day. */
 function dday(dueAt: string): { label: string; tone: Tone; near: boolean; over: boolean } {
   if (!dueAt) return { label: "—", tone: "slate", near: false, over: false };
@@ -471,8 +474,11 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
                 <Field label="반납예정일" required>
                   <Input type="date" value={form.dueAt} onChange={(e) => set("dueAt", e.target.value)} />
                 </Field>
-                <Field label="대여 확인자" hint="처리 담당자">
-                  <Input value={form.lendBy} onChange={(e) => set("lendBy", e.target.value)} placeholder="담당자 이름" />
+                <Field label="대여 확인자" hint="직접 입력 또는 선택">
+                  <Input list="lendByOptions" value={form.lendBy} onChange={(e) => set("lendBy", e.target.value)} placeholder="담당자 이름 (직접 입력·선택)" />
+                  <datalist id="lendByOptions">
+                    {LEND_BY_OPTIONS.map((n) => <option key={n} value={n} />)}
+                  </datalist>
                 </Field>
               </div>
             </section>

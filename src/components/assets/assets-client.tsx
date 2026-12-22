@@ -81,7 +81,12 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
         .join(" ").toLowerCase().includes(term);
     })
       // 기본 정렬: 취득일(acquiredAt) 최신순. 날짜 없는 건은 뒤로.
-      .sort((a, b) => (b.acquiredAt || "").localeCompare(a.acquiredAt || ""));
+      // 같은 취득일이면 관리번호(연번) 큰 순 → 최근 등록이 위로(거꾸로 쌓이지 않게).
+      .sort((a, b) => {
+        const d = (b.acquiredAt || "").localeCompare(a.acquiredAt || "");
+        if (d !== 0) return d;
+        return (b.mgmtNo || "").localeCompare(a.mgmtNo || "", undefined, { numeric: true });
+      });
   }, [q, statusF, catF, initial]);
 
   // 페이지네이션(10개씩)
