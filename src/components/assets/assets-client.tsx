@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Boxes, Search, Plus, Download, X, Check, Loader2, Pencil, Trash2, QrCode } from "lucide-react";
+import { Boxes, Search, Plus, Download, X, Check, Loader2, Pencil, Trash2, QrCode, ArrowLeftRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SoftCard } from "@/components/cards/soft-card";
 import { StatusBadge } from "@/components/badges/status-badge";
@@ -286,12 +286,12 @@ export function AssetsClient({ initial, configured, sheetUrl }: { initial: Asset
         </div>
       )}
 
-      {detail && <DetailModal a={detail} pending={pending} onClose={() => setDetail(null)} onEdit={() => openEdit(detail)} onDelete={() => detail.id && doDelete(detail.id)} />}
+      {detail && <DetailModal a={detail} pending={pending} onClose={() => setDetail(null)} onEdit={() => openEdit(detail)} onDelete={() => detail.id && doDelete(detail.id)} onLoan={() => router.push(`/loans?code=${encodeURIComponent(detail.mgmtNo.trim())}`)} />}
     </>
   );
 }
 
-function DetailModal({ a, onClose, onEdit, onDelete, pending }: { a: AssetRow; onClose: () => void; onEdit: () => void; onDelete: () => void; pending?: boolean }) {
+function DetailModal({ a, onClose, onEdit, onDelete, onLoan, pending }: { a: AssetRow; onClose: () => void; onEdit: () => void; onDelete: () => void; onLoan: () => void; pending?: boolean }) {
   const [confirmDel, setConfirmDel] = React.useState(false);
   const rows: [string, React.ReactNode][] = [
     ["관리번호", a.mgmtNo], ["자산태그번호", a.tagNo || "—"], ["품명", a.itemName], ["규격", a.spec || "—"],
@@ -335,6 +335,7 @@ function DetailModal({ a, onClose, onEdit, onDelete, pending }: { a: AssetRow; o
             ))}
           </div>
           <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={onLoan} className="bg-pastel-mint/50 hover:bg-pastel-mint"><ArrowLeftRight className="h-4 w-4" /> 대여·반납</Button>
             {a.id && <Button size="sm" onClick={onEdit}><Pencil className="h-4 w-4" /> 수정</Button>}
             <Button variant="ghost" size="sm" onClick={onClose}>닫기</Button>
           </div>
