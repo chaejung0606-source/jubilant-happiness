@@ -91,6 +91,15 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
 
   // 카메라 QR 스캔: "off" | "lend"(대여 담기) | "return"(반납 선택)
   const [scanMode, setScanMode] = React.useState<"off" | "lend" | "return">("off");
+  const borrowerRef = React.useRef<HTMLInputElement>(null);
+  // 스캔 '완료' → 스캐너를 닫고 대여자 정보 입력으로 이동(스크롤·포커스).
+  function finishLendScan() {
+    setScanMode("off");
+    setTimeout(() => {
+      borrowerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      borrowerRef.current?.focus();
+    }, 120);
+  }
   // QR 딥링크(?code=)로 자동 담김/선택됐을 때 안내
   const [flash, setFlash] = React.useState("");
   // 스캔 반납: 대여중 자산을 스캔하면 대여자 본인 확인 모달을 띄운다(같은 대여자 물품 일괄 반납 지원)
@@ -473,7 +482,7 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
               <SectionTitle n={3}>대여자 정보 <span className="ml-1 text-xs font-normal text-muted-foreground">선택한 물품 전체에 공통 적용</span></SectionTitle>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Field label="대여자" required>
-                  <Input value={form.borrower} onChange={(e) => set("borrower", e.target.value)} placeholder="홍길동" />
+                  <Input ref={borrowerRef} value={form.borrower} onChange={(e) => set("borrower", e.target.value)} placeholder="홍길동" />
                 </Field>
                 <Field label="학번/사번">
                   <Input value={form.idNo} onChange={(e) => set("idNo", e.target.value)} placeholder="202412345 / S2024..." />
@@ -635,6 +644,8 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
           onScan={scanMode === "lend" ? scanLend : scanReturn}
           confirmAdd={scanMode === "lend"}
           describeScan={scanMode === "lend" ? describeLend : undefined}
+          onDone={scanMode === "lend" ? finishLendScan : undefined}
+          doneCount={scanMode === "lend" ? selected.length : undefined}
           onClose={() => setScanMode("off")}
         />
       )}

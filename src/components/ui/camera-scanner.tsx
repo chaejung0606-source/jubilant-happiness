@@ -3,7 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import jsQR from "jsqr";
-import { X, Camera, SwitchCamera, Plus } from "lucide-react";
+import { X, Camera, SwitchCamera, Plus, Check } from "lucide-react";
 
 type ScanResult = { ok: boolean; message: string };
 
@@ -17,7 +17,7 @@ interface BarcodeDetectorLike {
  * - 카메라가 안 될 때(권한 거부·인앱 브라우저 등)도 '직접 입력'으로 추가 가능.
  */
 export function CameraScanner({
-  onScan, onClose, title = "QR 스캔", hint, confirmAdd = false, describeScan,
+  onScan, onClose, title = "QR 스캔", hint, confirmAdd = false, describeScan, onDone, doneCount,
 }: {
   onScan: (value: string) => ScanResult;
   onClose: () => void;
@@ -27,6 +27,10 @@ export function CameraScanner({
   confirmAdd?: boolean;
   /** 확인창에 보여줄 미리보기(담기 전 조회, 상태 변경 없음). confirmAdd 일 때 필요. */
   describeScan?: (code: string) => { ok: boolean; label: string; message?: string };
+  /** '완료' 버튼 — 스캔을 마치고 다음 단계(대여정보 입력)로. 주면 완료 버튼을 보여준다. */
+  onDone?: () => void;
+  /** 완료 버튼에 표시할 담은 개수. */
+  doneCount?: number;
 }) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
@@ -266,6 +270,14 @@ export function CameraScanner({
 
       {/* 직접 입력 — 카메라가 안 되거나 QR이 없을 때 번호/관리번호로 추가 */}
       <div className="px-4 pb-4 pt-2">
+        {onDone && (
+          <button
+            type="button" onClick={onDone}
+            className="mx-auto mb-2 flex w-full max-w-sm items-center justify-center gap-1.5 rounded-xl bg-pastel-mint px-4 py-3 text-sm font-bold text-pastel-mintInk hover:brightness-95"
+          >
+            <Check className="h-4 w-4" /> 완료 — 대여정보 입력{typeof doneCount === "number" && doneCount > 0 ? ` (${doneCount}건)` : ""}
+          </button>
+        )}
         <form onSubmit={submitManual} className="mx-auto flex max-w-sm gap-2">
           <input
             value={manual} onChange={(e) => setManual(e.target.value)}
