@@ -10,6 +10,9 @@
  */
 @layer base {
   :root {
+    /* 밝은 세라믹 테마 고정 — 폰 다크모드/자동 다크 반전에도 밝게 보이도록. */
+    color-scheme: light;
+
     /* semantic (shadcn) tokens — mapped to the matte ceramic theme */
     --background: 39 33% 92%; /* #F3EDE3 ceramic pageBg */
     --foreground: 162 12% 20%; /* ceramic ink */

@@ -21,6 +21,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // 폰이 다크모드여도 항상 밝은 세라믹 테마로(안드로이드 크롬 자동 다크 반전 방지).
+  colorScheme: "light",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
