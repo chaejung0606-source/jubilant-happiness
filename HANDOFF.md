@@ -8,6 +8,12 @@
 
 ## 변경 이력
 
+- **v1.1.48** (2026-12-22, 재대여 차단 + 다크모드 보강) · QA 9/9 + 대여 클릭테스트 통과
+  - **이미 대여중(미반납)인 물품 재대여 차단**: 대여 담기의 모든 경로에서 막음 —
+    QR 스캔(`scanLend`/`describeLend`), 검색결과 클릭(`addAsset`), 직접추가(`addManual`), 최종 제출(`submitLoan`).
+    검색 드롭다운에는 대여중 항목을 **'대여중' 뱃지 + 비활성**으로 표시(대여자 이름 툴팁). `activeLoanByMgmt`(status≠반납완료) 기준.
+  - 다크모드 보강: `color-scheme: light` → **`only light`** (안드로이드 크롬·삼성인터넷 강제 다크 opt-out 강화).
+
 - **v1.1.47** (2026-12-22, 폰 다크모드에서도 밝게 고정) · QA 9/9 통과
   - 폰이 다크모드여도 앱이 항상 밝은 세라믹 테마로 보이도록 `color-scheme: light` 고정
     (globals.css `:root` + layout `viewport.colorScheme`). 안드로이드 크롬의 자동 다크(강제 반전) 방지.

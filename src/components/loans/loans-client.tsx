@@ -161,6 +161,8 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     const key = extractScanCode(code);
     const a = assetByMgmt.get(key);
     if (!a) return { ok: false, label: "", message: `미등록 관리번호: ${key.slice(0, 24)}` };
+    const lent = activeLoanByMgmt.get(a.mgmtNo.trim());
+    if (lent) return { ok: false, label: a.itemName, message: `이미 대여중: ${a.itemName}${lent.borrower ? ` (${lent.borrower})` : ""} — 반납 후 대여하세요` };
     if (selectedKeys.has(a.mgmtNo + "|" + a.itemName)) return { ok: false, label: a.itemName, message: `이미 담김: ${a.itemName}` };
     return { ok: true, label: a.itemName };
   }
@@ -169,6 +171,8 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     const key = extractScanCode(code);
     const a = assetByMgmt.get(key);
     if (!a) return { ok: false, message: `미등록 관리번호: ${key.slice(0, 24)}` };
+    const lent = activeLoanByMgmt.get(a.mgmtNo.trim());
+    if (lent) return { ok: false, message: `이미 대여중: ${a.itemName}${lent.borrower ? ` (${lent.borrower})` : ""} — 반납 후 대여하세요` };
     if (selectedKeys.has(a.mgmtNo + "|" + a.itemName)) return { ok: false, message: `이미 담김: ${a.itemName}` };
     setSelected((s) => [...s, a]);
     return { ok: true, message: `담음: ${a.itemName}` };
@@ -269,13 +273,18 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     setForm((f) => ({ ...f, [k]: v }));
   }
   function addAsset(a: AssetLite) {
+    const lent = activeLoanByMgmt.get(a.mgmtNo.trim());
+    if (lent) { setFlash(`이미 대여중 — ${a.itemName}${lent.borrower ? ` (${lent.borrower})` : ""}. 반납 후 다시 대여하세요.`); return; }
     setSelected((s) => (selectedKeys.has(a.mgmtNo + "|" + a.itemName) ? s : [...s, a]));
     setPickQuery("");
   }
   function addManual() {
     const name = manualName.trim();
     if (!name) return;
-    setSelected((s) => [...s, { mgmtNo: manualMgmt.trim(), itemName: name }]);
+    const mg = manualMgmt.trim();
+    const lent = mg ? activeLoanByMgmt.get(mg) : undefined;
+    if (lent) { setFlash(`이미 대여중 — ${lent.itemName}${lent.borrower ? ` (${lent.borrower})` : ""}. 반납 후 다시 대여하세요.`); return; }
+    setSelected((s) => [...s, { mgmtNo: mg, itemName: name }]);
     setManualName(""); setManualMgmt("");
   }
   function removeAsset(i: number) {
@@ -291,6 +300,9 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     setError("");
     if (selected.length === 0) { setError("대여 물품을 1개 이상 선택하세요."); return; }
     if (!form.borrower.trim() || !form.dueAt) { setError("대여자·반납예정일은 필수입니다."); return; }
+    // 이미 대여중(미반납)인 물품은 재대여 불가 — 반납 후 대여해야 한다.
+    const blocked = selected.filter((a) => a.mgmtNo && activeLoanByMgmt.has(a.mgmtNo.trim()));
+    if (blocked.length > 0) { setError(`이미 대여중인 물품은 재대여할 수 없습니다: ${blocked.map((b) => b.itemName).join(", ")}. 반납 후 대여하세요.`); return; }
     setBusy("new");
     const shared = {
       borrower: form.borrower.trim(), idNo: form.idNo.trim(), affiliation: form.affiliation.trim(),
@@ -411,19 +423,27 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
                       />
                       {pickOpen && pickResults.length > 0 && (
                         <ul className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-2xl bg-card p-1 shadow-soft-lg ring-1 ring-black/[0.08]">
-                          {pickResults.map((a) => (
+                          {pickResults.map((a) => {
+                            const lent = a.mgmtNo ? activeLoanByMgmt.get(a.mgmtNo.trim()) : undefined;
+                            return (
                             <li key={a.mgmtNo + a.itemName}>
                               <button
                                 type="button"
+                                disabled={!!lent}
                                 onMouseDown={(e) => e.preventDefault()}
                                 onClick={() => addAsset(a)}
-                                className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm hover:bg-accent"
+                                className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm enabled:hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55"
+                                title={lent ? `대여중${lent.borrower ? ` · ${lent.borrower}` : ""} — 반납 후 대여 가능` : undefined}
                               >
-                                <span className="truncate font-medium text-foreground">{a.itemName || "(품명 없음)"}</span>
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span className="truncate font-medium text-foreground">{a.itemName || "(품명 없음)"}</span>
+                                  {lent && <span className="shrink-0 rounded-md bg-pastel-coral px-1.5 py-0.5 text-[11px] font-semibold text-pastel-coralInk">대여중</span>}
+                                </span>
                                 <span className="shrink-0 font-mono text-[12px] text-muted-foreground">{a.mgmtNo}</span>
                               </button>
                             </li>
-                          ))}
+                            );
+                          })}
                         </ul>
                       )}
                     </div>
