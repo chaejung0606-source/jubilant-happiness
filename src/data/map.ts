@@ -22,6 +22,28 @@ const num = (v: unknown) => {
   return Number.isFinite(x) ? x : 0;
 };
 
+/**
+ * 날짜를 한국시간(KST) 기준 YYYY-MM-DD 로 정규화한다.
+ * - 이미 'YYYY-MM-DD' 면 그대로 둔다.
+ * - UTC 인스턴트(끝에 Z 또는 ±HH:MM 오프셋, 예: "2026-12-20T15:00:00.000Z")는 KST(+9h)로 바꿔 하루 밀림을 교정한다.
+ * - 타임존 없는 날짜/일시(예: "2026-12-21 00:00:00")는 '선두 날짜부'만 취해 이동시키지 않는다.
+ * 시트가 날짜를 ISO 문자열/Date 로 돌려줘도 화면·내보내기·QR·정렬에서 일관된 날짜가 나오게 한다.
+ */
+export function kstDateOnly(v: unknown): string {
+  const sv = String(v ?? "").trim();
+  if (!sv) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(sv)) return sv; // 이미 날짜만
+  const hasTz = /[zZ]$/.test(sv) || /[+-]\d{2}:?\d{2}$/.test(sv);
+  if (hasTz) {
+    const d = new Date(sv);
+    if (!Number.isNaN(d.getTime())) return new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+  }
+  const m = sv.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); // 선두 날짜부만(이동 없음)
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  const d2 = new Date(sv);
+  return Number.isNaN(d2.getTime()) ? sv : new Date(d2.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+}
+
 export const ASSET_STATUS_OPTIONS = [
   "정상", "사용중", "보관중", "대여중", "점검필요", "수리중", "분실", "폐기예정",
 ] as const;
@@ -57,7 +79,7 @@ export function toAssetRow(r: Raw): AssetRow {
     user: s(r.user) || null,
     location: s(r.location),
     unitPrice: num(r.unitPrice),
-    acquiredAt: s(r.acquiredAt),
+    acquiredAt: kstDateOnly(r.acquiredAt),
     memo: s(r.memo),
     editedAt: s(r.editedAt),
     editReason: s(r.editReason),
