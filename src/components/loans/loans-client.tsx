@@ -12,13 +12,13 @@ import { Field } from "@/components/ui/form-controls";
 import { SignaturePad } from "@/components/ui/signature-pad";
 import { CameraScanner } from "@/components/ui/camera-scanner";
 import { createLoansAction, returnLoansAction, deleteLoanAction } from "@/app/loans/actions";
-import { NOTEBOOKS, displayMgmtNo } from "@/lib/notebooks";
+import { NOTEBOOKS, displayMgmtNo, notebookNo } from "@/lib/notebooks";
 import { todayKst } from "@/lib/diff";
 import type { LoanRow } from "@/lib/dummy";
 import type { Tone } from "@/lib/status";
 
-type AssetLite = { mgmtNo: string; itemName: string };
-type Tab = "active" | "returned" | "all";
+type AssetLite = { mgmtNo: string; itemName: string; tagNo?: string };
+type Tab = "active" | "returned" | "all" | "notebook";
 
 // 공통 대여자 정보(물품은 selectedAssets 로 별도 다중 관리)
 const EMPTY = {
@@ -117,6 +117,12 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     for (const a of lendAssets) if (a.mgmtNo) m.set(a.mgmtNo.trim(), a);
     return m;
   }, [lendAssets]);
+  // 관리번호 → RFID(태그번호). 대여/반납 검색에서 자산번호(RFID)로도 찾게 한다.
+  const tagByMgmt = React.useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of assets) if (a.mgmtNo && a.tagNo) m.set(a.mgmtNo.trim(), a.tagNo.trim().toLowerCase());
+    return m;
+  }, [assets]);
   const activeLoanByMgmt = React.useMemo(() => {
     const m = new Map<string, LoanRow>();
     for (const l of loans) if (l.status !== "반납완료" && l.mgmtNo && !m.has(l.mgmtNo.trim())) m.set(l.mgmtNo.trim(), l);
@@ -204,19 +210,40 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
     return { active, returned, all: loans.length };
   }, [loans]);
 
+  // 노트북(번호 1~45) 대여현황 집계: 현재 대여 중(미반납, 연번 기준 중복 제거) / 대여 가능(45 − 대여 중)
+  const nbStats = React.useMemo(() => {
+    const out = new Set<string>();
+    let activeLoans = 0;
+    for (const l of loans) {
+      if (l.status === "반납완료") continue;
+      const no = notebookNo(l.mgmtNo || "");
+      if (!no) continue;
+      activeLoans += 1;
+      out.add(no);
+    }
+    const lent = out.size;
+    return { total: NOTEBOOKS.length, lent, available: Math.max(0, NOTEBOOKS.length - lent), activeLoans };
+  }, [loans]);
+
   const rows = React.useMemo(() => {
     // 공백·쉼표로 나눈 여러 검색어 → 하나라도(OR) 어느 필드에 포함되면 매칭(여러 명 동시 검색)
     const terms = query.trim().toLowerCase().split(/[\s,]+/).filter(Boolean);
     return loans
-      .filter((l) => (tab === "active" ? l.status !== "반납완료" : tab === "returned" ? l.status === "반납완료" : true))
+      .filter((l) =>
+        tab === "active" ? l.status !== "반납완료"
+        : tab === "returned" ? l.status === "반납완료"
+        : tab === "notebook" ? (l.status !== "반납완료" && notebookNo(l.mgmtNo || "") !== null)
+        : true)
       .filter((l) => {
         if (terms.length === 0) return true;
-        const fields = [l.mgmtNo, l.itemName, l.borrower, l.idNo, l.affiliation, l.phone].map((v) => (v ?? "").toLowerCase());
+        // RFID(태그번호)로도 검색 — 관리번호로 자산을 찾아 태그번호를 검색 대상에 포함
+        const tag = l.mgmtNo ? (tagByMgmt.get(l.mgmtNo.trim()) ?? "") : "";
+        const fields = [l.mgmtNo, l.itemName, l.borrower, l.idNo, l.affiliation, l.phone, tag].map((v) => (v ?? "").toLowerCase());
         return terms.some((t) => fields.some((f) => f.includes(t)));
       })
       // 기본 정렬: 대여일(loanedAt) 최신순. 날짜 없는 건은 뒤로.
       .sort((a, b) => (b.loanedAt || "").localeCompare(a.loanedAt || ""));
-  }, [loans, tab, query]);
+  }, [loans, tab, query, tagByMgmt]);
 
   const checkableIds = React.useMemo(() => rows.filter((l) => l.status !== "반납완료" && l.id).map((l) => l.id as string), [rows]);
 
@@ -541,19 +568,37 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
       )}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <TabBtn k="active" label="대여중·연체" n={counts.active} />
           <TabBtn k="returned" label="반납완료" n={counts.returned} />
           <TabBtn k="all" label="전체" n={counts.all} />
+          <TabBtn k="notebook" label="노트북 현황" n={nbStats.lent} />
         </div>
         <Button variant="outline" size="sm" onClick={() => { setError(""); setTab("active"); setScanMode("return"); }}>
           <Camera className="h-4 w-4" /> 카메라 반납
         </Button>
         <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="학번·이름·품명·관리번호 검색 (여러 명은 띄어쓰기·쉼표)" />
+          <Input className="pl-9" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="학번·이름·품명·관리번호·RFID(자산번호) 검색 (여러 명은 띄어쓰기·쉼표)" />
         </div>
       </div>
+
+      {/* 노트북 현황 요약 — '노트북 현황' 탭에서 현재 대여 / 대여 가능(총 45대) 집계 */}
+      {tab === "notebook" && (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 rounded-2xl bg-pastel-coral/40 px-4 py-2.5 ring-1 ring-black/[0.04]">
+            <span className="text-sm text-pastel-coralInk">현재 대여 노트북</span>
+            <span className="text-lg font-bold tabular-nums text-pastel-coralInk">{nbStats.lent}</span>
+            <span className="text-xs text-pastel-coralInk/70">대</span>
+          </div>
+          <div className="flex items-center gap-2 rounded-2xl bg-pastel-mint/50 px-4 py-2.5 ring-1 ring-black/[0.04]">
+            <span className="text-sm text-pastel-mintInk">대여 가능 노트북</span>
+            <span className="text-lg font-bold tabular-nums text-pastel-mintInk">{nbStats.available}</span>
+            <span className="text-xs text-pastel-mintInk/70">대</span>
+          </div>
+          <span className="text-xs text-muted-foreground">총 {nbStats.total}대 기준{nbStats.activeLoans !== nbStats.lent ? ` · 대여기록 ${nbStats.activeLoans}건` : ""}</span>
+        </div>
+      )}
 
       {/* 다건 반납 바 */}
       {checked.size > 0 && (
