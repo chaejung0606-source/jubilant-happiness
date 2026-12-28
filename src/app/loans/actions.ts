@@ -2,11 +2,22 @@
 
 import { createLoan, createLoansMany, returnLoan, returnLoansMany, updateLoan, deleteLoan, type LoanInput } from "@/data";
 import { revalidatePath, revalidateTag } from "next/cache";
+import { cookies } from "next/headers";
+import { verifySession, SESSION_COOKIE } from "@/lib/session";
 
 function revalidateLoans() {
   revalidateTag("sheets");
   revalidatePath("/loans");
   revalidatePath("/");
+}
+
+/** 대여 정보 수정은 자산관리자(admin)만 허용 — 서버에서 세션 역할을 직접 확인한다. */
+async function requireAdmin(): Promise<void> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const session = await verifySession(token);
+  if (!session || session.role !== "admin") {
+    throw new Error("자산관리자만 대여 정보를 수정할 수 있습니다.");
+  }
 }
 
 export async function createLoanAction(input: LoanInput): Promise<{ ok: boolean; error?: string }> {
@@ -54,6 +65,7 @@ export async function returnLoanAction(id: string, returnedAt: string, returnBy?
 
 export async function updateLoanAction(id: string, input: LoanInput): Promise<{ ok: boolean; error?: string }> {
   try {
+    await requireAdmin();
     if (!id) throw new Error("대여 식별자(id)가 없습니다.");
     await updateLoan(id, input);
     revalidateLoans();

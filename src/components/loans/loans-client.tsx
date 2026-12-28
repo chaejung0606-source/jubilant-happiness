@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, Search, Plus, X, Check, Loader2, Undo2, Trash2, PackagePlus, Camera } from "lucide-react";
+import { ArrowLeftRight, Search, Plus, X, Check, Loader2, Undo2, Trash2, PackagePlus, Camera, Pencil } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SoftCard } from "@/components/cards/soft-card";
 import { StatusBadge } from "@/components/badges/status-badge";
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/form-controls";
 import { SignaturePad } from "@/components/ui/signature-pad";
 import { CameraScanner } from "@/components/ui/camera-scanner";
-import { createLoansAction, returnLoansAction, deleteLoanAction } from "@/app/loans/actions";
+import { createLoansAction, returnLoansAction, deleteLoanAction, updateLoanAction } from "@/app/loans/actions";
 import { NOTEBOOKS, displayMgmtNo, notebookNo } from "@/lib/notebooks";
 import { kstDateOnly } from "@/data/map";
 import { todayKst } from "@/lib/diff";
@@ -70,7 +70,7 @@ function extractScanCode(raw: string): string {
   return t;
 }
 
-export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: AssetLite[] }) {
+export function LoansClient({ loans, assets, isAdmin = false }: { loans: LoanRow[]; assets: AssetLite[]; isAdmin?: boolean }) {
   const router = useRouter();
   const [tab, setTab] = React.useState<Tab>("active");
   const [query, setQuery] = React.useState("");
@@ -111,6 +111,40 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
   const [scanPick, setScanPick] = React.useState<Set<string>>(new Set());
   // 더블클릭 세부정보 모달(대여 건/그룹)
   const [detail, setDetail] = React.useState<{ key: string; head: LoanRow; items: LoanRow[]; mgmtNos: string[] } | null>(null);
+  // 세부정보 모달 내 수정(자산관리자 전용)
+  const [editing, setEditing] = React.useState(false);
+  const [editForm, setEditForm] = React.useState({ borrower: "", idNo: "", affiliation: "", phone: "", loanedAt: "", dueAt: "", lendBy: "", reason: "" });
+  const [editBusy, setEditBusy] = React.useState(false);
+
+  function startEdit(l: LoanRow) {
+    setEditForm({
+      borrower: l.borrower ?? "", idNo: l.idNo ?? "", affiliation: l.affiliation ?? "", phone: l.phone ?? "",
+      loanedAt: kstDateOnly(l.loanedAt), dueAt: kstDateOnly(l.dueAt), lendBy: l.lendBy ?? "", reason: l.reason ?? "",
+    });
+    setError(""); setEditing(true);
+  }
+
+  async function saveEdit() {
+    if (!detail) return;
+    if (!editForm.borrower.trim()) { setError("대여자 이름은 필수입니다."); return; }
+    setEditBusy(true); setError("");
+    const shared = {
+      borrower: editForm.borrower.trim(), idNo: editForm.idNo.trim(), affiliation: editForm.affiliation.trim(),
+      phone: editForm.phone.trim(), loanedAt: editForm.loanedAt, dueAt: editForm.dueAt,
+      lendBy: editForm.lendBy.trim(), reason: editForm.reason.trim(),
+    };
+    // 그룹 내 각 대여 기록에 공통 정보를 반영(품명·관리번호는 각 건 그대로 유지, 병합 저장).
+    let fail = 0; let firstErr = "";
+    for (const it of detail.items) {
+      if (!it.id) { fail++; continue; }
+      const r = await updateLoanAction(it.id, { mgmtNo: it.mgmtNo, itemName: it.itemName, ...shared });
+      if (!r.ok) { fail++; if (!firstErr) firstErr = r.error ?? "수정 실패"; }
+    }
+    setEditBusy(false);
+    if (fail) { setError(firstErr || `${fail}건 수정 실패`); return; }
+    setEditing(false); setDetail(null);
+    router.refresh();
+  }
 
   const selectedKeys = React.useMemo(() => new Set(selected.map((a) => a.mgmtNo + "|" + a.itemName)), [selected]);
   // 대여 검색 대상 = 실제 자산 + 노트북(번호 1~45로 인식). 노트북은 번호가 곧 관리번호.
@@ -650,7 +684,7 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
                 const rowTint = dd?.over ? "bg-pastel-coral/20" : dd?.near ? "bg-pastel-apricot/30" : "";
                 const allChecked = g.ids.length > 0 && g.ids.every((id) => checked.has(id));
                 return (
-                  <tr key={g.key} onDoubleClick={() => setDetail(g)} title="더블클릭하면 세부정보" className={"cursor-pointer select-none border-b border-black/[0.04] hover:bg-accent/60 " + rowTint}>
+                  <tr key={g.key} onDoubleClick={() => { setEditing(false); setError(""); setDetail(g); }} title="더블클릭하면 세부정보" className={"cursor-pointer select-none border-b border-black/[0.04] hover:bg-accent/60 " + rowTint}>
                     <td className="px-4 py-3 align-top">
                       {!returned && g.ids.length > 0 && (
                         <input type="checkbox" checked={allChecked} onChange={() => toggleRowCheck(g.ids)} className="h-4 w-4 cursor-pointer accent-primary" title={multi ? "이 대여 건 전체 선택" : "선택"} />
@@ -807,6 +841,22 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
               <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
                 <p className="mb-1 text-sm font-semibold text-foreground">{l.itemName}{detail.items.length > 1 && <span className="ml-1.5 text-xs font-semibold text-primary">×{detail.items.length}</span>}</p>
 
+                {editing ? (
+                  <div className="mb-4 grid grid-cols-1 gap-2.5 rounded-2xl bg-accent/40 px-4 py-4 sm:grid-cols-2">
+                    <Field label="대여자" required><Input value={editForm.borrower} onChange={(e) => setEditForm((f) => ({ ...f, borrower: e.target.value }))} /></Field>
+                    <Field label="학번/사번"><Input value={editForm.idNo} onChange={(e) => setEditForm((f) => ({ ...f, idNo: e.target.value }))} /></Field>
+                    <Field label="소속"><Input value={editForm.affiliation} onChange={(e) => setEditForm((f) => ({ ...f, affiliation: e.target.value }))} /></Field>
+                    <Field label="연락처"><Input value={editForm.phone} onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))} /></Field>
+                    <Field label="대여일"><Input type="date" value={editForm.loanedAt} onChange={(e) => setEditForm((f) => ({ ...f, loanedAt: e.target.value }))} /></Field>
+                    <Field label="반납예정"><Input type="date" value={editForm.dueAt} onChange={(e) => setEditForm((f) => ({ ...f, dueAt: e.target.value }))} /></Field>
+                    <Field label="대여 확인자">
+                      <Input list="lendByOptionsEdit" value={editForm.lendBy} onChange={(e) => setEditForm((f) => ({ ...f, lendBy: e.target.value }))} />
+                      <datalist id="lendByOptionsEdit">{LEND_BY_OPTIONS.map((n) => <option key={n} value={n} />)}</datalist>
+                    </Field>
+                    <div className="sm:col-span-2"><Field label="사유"><Input value={editForm.reason} onChange={(e) => setEditForm((f) => ({ ...f, reason: e.target.value }))} /></Field></div>
+                    {detail.items.length > 1 && <p className="text-xs text-muted-foreground sm:col-span-2">이 대여 건의 물품 {detail.items.length}건 전체에 동일하게 반영됩니다.</p>}
+                  </div>
+                ) : (
                 <dl className="mb-4 grid grid-cols-[84px_1fr] gap-x-3 gap-y-1.5 rounded-2xl bg-accent/60 px-4 py-3 text-sm">
                   <dt className="text-muted-foreground">대여자</dt><dd className="font-semibold text-foreground">{l.borrower || "—"}</dd>
                   <dt className="text-muted-foreground">학번/사번</dt><dd className="text-foreground">{l.idNo || "—"}</dd>
@@ -819,6 +869,7 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
                   {returned && l.returnBy && (<><dt className="text-muted-foreground">반납 확인자</dt><dd className="text-foreground">{l.returnBy}</dd></>)}
                   {l.reason && (<><dt className="text-muted-foreground">사유</dt><dd className="text-foreground">{l.reason}</dd></>)}
                 </dl>
+                )}
 
                 <div className="mb-2 text-[13px] font-semibold text-foreground">물품 {detail.mgmtNos.length}건</div>
                 <ul className="space-y-1.5">
@@ -842,13 +893,34 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
                 )}
               </div>
 
-              <div className="flex items-center justify-end gap-2 border-t border-black/[0.06] px-5 py-4">
-                {!returned && detail.mgmtNos[0] && (
-                  <Button size="sm" variant="outline" onClick={() => { const code = detail.mgmtNos[0].trim(); setDetail(null); router.push(`/loans?code=${encodeURIComponent(code)}`); }}>
-                    <Undo2 className="h-4 w-4" /> 반납 처리
-                  </Button>
+              <div className="flex flex-wrap items-center gap-2 border-t border-black/[0.06] px-5 py-4">
+                {editing ? (
+                  <>
+                    {error && <p className="w-full text-sm text-pastel-coralInk">{error}</p>}
+                    <div className="ml-auto flex items-center gap-2">
+                      <Button size="sm" variant="ghost" disabled={editBusy} onClick={() => { setEditing(false); setError(""); }}>취소</Button>
+                      <Button size="sm" disabled={editBusy} onClick={saveEdit}>
+                        {editBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} 저장
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {isAdmin && (
+                      <Button size="sm" variant="outline" onClick={() => startEdit(l)}>
+                        <Pencil className="h-4 w-4" /> 수정
+                      </Button>
+                    )}
+                    <div className="ml-auto flex items-center gap-2">
+                      {!returned && detail.mgmtNos[0] && (
+                        <Button size="sm" variant="outline" onClick={() => { const code = detail.mgmtNos[0].trim(); setDetail(null); router.push(`/loans?code=${encodeURIComponent(code)}`); }}>
+                          <Undo2 className="h-4 w-4" /> 반납 처리
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => setDetail(null)}>닫기</Button>
+                    </div>
+                  </>
                 )}
-                <Button size="sm" variant="ghost" onClick={() => setDetail(null)}>닫기</Button>
               </div>
             </div>
           </div>
