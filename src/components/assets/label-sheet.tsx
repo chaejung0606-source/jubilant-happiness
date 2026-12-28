@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { toCsv, downloadCsv } from "@/lib/csv";
 import { notebookNo, displayMgmtNo } from "@/lib/notebooks";
 
-type AssetLite = { mgmtNo: string; itemName: string; location?: string; acquiredAt?: string };
+type AssetLite = { mgmtNo: string; itemName: string; location?: string; acquiredAt?: string; tagNo?: string };
 
 /** 폼텍 규격 프리셋(공식 mm). 작은 규격일수록 한 장에 많이 뽑혀 효율적. */
 type Preset = {
@@ -100,7 +100,15 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
   // QR 에 담을 사이트 주소(이 라벨을 만든 환경 기준 — 프리뷰/프로덕션 자동).
   const [origin, setOrigin] = React.useState("");
   React.useEffect(() => { try { setOrigin(window.location.origin); } catch { /* noop */ } }, []);
-  const linkFor = (mgmtNo: string) => (origin ? `${origin}/l?c=${encodeURIComponent(mgmtNo)}` : mgmtNo);
+  // QR 값 — 스캔 시 열리는 딥링크(c) + 사업단 전체 관리번호(m) + RFID 태그번호(r).
+  // 노트북은 c 가 연번(1~45)이므로 m(전체 관리번호)과 함께 들어가 연번·관리번호·RFID 3종이 모두 담긴다.
+  const linkFor = (code: string, mgmtNo?: string, tagNo?: string) => {
+    if (!origin) return code;
+    let s = `${origin}/l?c=${encodeURIComponent(code)}`;
+    if (mgmtNo && mgmtNo !== code) s += `&m=${encodeURIComponent(mgmtNo)}`;
+    if (tagNo) s += `&r=${encodeURIComponent(tagNo)}`;
+    return s;
+  };
 
   const rows = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -130,7 +138,7 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
       연번: notebookNo(a.mgmtNo) ?? "",
       품명: a.itemName,
       구입연월일: fmtDate(a.acquiredAt),
-      QR링크: linkFor(displayMgmtNo(a.mgmtNo)),
+      QR링크: linkFor(displayMgmtNo(a.mgmtNo), a.mgmtNo, a.tagNo),
       재원문구: showFund ? FUNDING_NOTE : "",
     }));
     downloadCsv(`폼텍_QR라벨_${rows.length}건.csv`, toCsv(headers, data));
@@ -227,7 +235,7 @@ export function LabelSheet({ assets }: { assets: AssetLite[] }) {
             const code = displayMgmtNo(a.mgmtNo); // 노트북이면 연번, 그 외는 관리번호 그대로
             return (
               <div key={(a.mgmtNo || i) + ""} className="ft-label">
-                <div className="ft-qr"><QrSvg value={linkFor(code)} logo={showLogo} /></div>
+                <div className="ft-qr"><QrSvg value={linkFor(code, a.mgmtNo, a.tagNo)} logo={showLogo} /></div>
                 <div className="ft-info">
                   <div className="ft-name">{a.itemName || "-"}</div>
                   <div className="ft-no">{code}</div>
