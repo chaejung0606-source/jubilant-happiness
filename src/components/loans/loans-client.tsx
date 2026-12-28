@@ -13,6 +13,7 @@ import { SignaturePad } from "@/components/ui/signature-pad";
 import { CameraScanner } from "@/components/ui/camera-scanner";
 import { createLoansAction, returnLoansAction, deleteLoanAction } from "@/app/loans/actions";
 import { NOTEBOOKS, displayMgmtNo, notebookNo } from "@/lib/notebooks";
+import { kstDateOnly } from "@/data/map";
 import { todayKst } from "@/lib/diff";
 import type { LoanRow } from "@/lib/dummy";
 import type { Tone } from "@/lib/status";
@@ -108,6 +109,8 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
   // 스캔 반납: 대여중 자산을 스캔하면 대여자 본인 확인 모달을 띄운다(같은 대여자 물품 일괄 반납 지원)
   const [scanReturnLoan, setScanReturnLoan] = React.useState<LoanRow | null>(null);
   const [scanPick, setScanPick] = React.useState<Set<string>>(new Set());
+  // 더블클릭 세부정보 모달(대여 건/그룹)
+  const [detail, setDetail] = React.useState<{ key: string; head: LoanRow; items: LoanRow[]; mgmtNos: string[] } | null>(null);
 
   const selectedKeys = React.useMemo(() => new Set(selected.map((a) => a.mgmtNo + "|" + a.itemName)), [selected]);
   // 대여 검색 대상 = 실제 자산 + 노트북(번호 1~45로 인식). 노트북은 번호가 곧 관리번호.
@@ -647,7 +650,7 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
                 const rowTint = dd?.over ? "bg-pastel-coral/20" : dd?.near ? "bg-pastel-apricot/30" : "";
                 const allChecked = g.ids.length > 0 && g.ids.every((id) => checked.has(id));
                 return (
-                  <tr key={g.key} className={"border-b border-black/[0.04] hover:bg-accent/60 " + rowTint}>
+                  <tr key={g.key} onDoubleClick={() => setDetail(g)} title="더블클릭하면 세부정보" className={"cursor-pointer select-none border-b border-black/[0.04] hover:bg-accent/60 " + rowTint}>
                     <td className="px-4 py-3 align-top">
                       {!returned && g.ids.length > 0 && (
                         <input type="checkbox" checked={allChecked} onChange={() => toggleRowCheck(g.ids)} className="h-4 w-4 cursor-pointer accent-primary" title={multi ? "이 대여 건 전체 선택" : "선택"} />
@@ -784,6 +787,73 @@ export function LoansClient({ loans, assets }: { loans: LoanRow[]; assets: Asset
           </div>
         </div>
       )}
+
+      {detail && (() => {
+        const l = detail.head;
+        const returned = l.status === "반납완료";
+        const fmt = (v?: string) => (v ? kstDateOnly(v) : "");
+        return (
+          <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center" role="dialog" aria-modal="true">
+            <button type="button" aria-label="닫기" onClick={() => setDetail(null)} className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
+            <div className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-card bg-card shadow-soft-lg animate-fade-in-up">
+              <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-4">
+                <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                  <ArrowLeftRight className="h-4 w-4 text-primary" /> 대여 세부정보
+                  <StatusBadge label={l.status} tone={statusTone(l.status)} />
+                </h3>
+                <button type="button" onClick={() => setDetail(null)} aria-label="닫기" className="grid h-8 w-8 place-items-center rounded-xl text-muted-foreground hover:bg-accent"><X className="h-4 w-4" /></button>
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                <p className="mb-1 text-sm font-semibold text-foreground">{l.itemName}{detail.items.length > 1 && <span className="ml-1.5 text-xs font-semibold text-primary">×{detail.items.length}</span>}</p>
+
+                <dl className="mb-4 grid grid-cols-[84px_1fr] gap-x-3 gap-y-1.5 rounded-2xl bg-accent/60 px-4 py-3 text-sm">
+                  <dt className="text-muted-foreground">대여자</dt><dd className="font-semibold text-foreground">{l.borrower || "—"}</dd>
+                  <dt className="text-muted-foreground">학번/사번</dt><dd className="text-foreground">{l.idNo || "—"}</dd>
+                  <dt className="text-muted-foreground">소속</dt><dd className="text-foreground">{l.affiliation || "—"}</dd>
+                  {l.phone && (<><dt className="text-muted-foreground">연락처</dt><dd className="text-foreground">{l.phone}</dd></>)}
+                  <dt className="text-muted-foreground">대여일</dt><dd className="tabular-nums text-foreground">{fmt(l.loanedAt) || "—"}</dd>
+                  <dt className="text-muted-foreground">반납예정</dt><dd className="tabular-nums text-foreground">{fmt(l.dueAt) || "—"}</dd>
+                  {l.lendBy && (<><dt className="text-muted-foreground">대여 확인자</dt><dd className="text-foreground">{l.lendBy}</dd></>)}
+                  {returned && (<><dt className="text-muted-foreground">반납일</dt><dd className="tabular-nums text-foreground">{fmt(l.returnedAt) || "—"}</dd></>)}
+                  {returned && l.returnBy && (<><dt className="text-muted-foreground">반납 확인자</dt><dd className="text-foreground">{l.returnBy}</dd></>)}
+                  {l.reason && (<><dt className="text-muted-foreground">사유</dt><dd className="text-foreground">{l.reason}</dd></>)}
+                </dl>
+
+                <div className="mb-2 text-[13px] font-semibold text-foreground">물품 {detail.mgmtNos.length}건</div>
+                <ul className="space-y-1.5">
+                  {detail.items.map((it, i) => {
+                    const tag = it.mgmtNo ? tagByMgmt.get(it.mgmtNo.trim()) : "";
+                    return (
+                      <li key={(it.mgmtNo || "") + i} className="flex flex-wrap items-center gap-2 rounded-xl bg-card px-3 py-2 ring-1 ring-black/[0.06]">
+                        <span className="rounded bg-black/[0.04] px-1.5 py-0.5 font-mono text-[13px] text-foreground/80">{displayMgmtNo(it.mgmtNo)}</span>
+                        {tag && <span className="text-xs text-muted-foreground">RFID {tag.toUpperCase()}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {l.signature && (
+                  <div className="mt-4">
+                    <div className="mb-1.5 text-[13px] font-semibold text-foreground">대여자 서명</div>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={l.signature} alt="대여자 서명" className="max-h-28 rounded-xl bg-white ring-1 ring-black/[0.06]" />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-black/[0.06] px-5 py-4">
+                {!returned && detail.mgmtNos[0] && (
+                  <Button size="sm" variant="outline" onClick={() => { const code = detail.mgmtNos[0].trim(); setDetail(null); router.push(`/loans?code=${encodeURIComponent(code)}`); }}>
+                    <Undo2 className="h-4 w-4" /> 반납 처리
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => setDetail(null)}>닫기</Button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </>
   );
 }
