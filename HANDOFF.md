@@ -1,4 +1,93 @@
-# COSS자산관리 — 변경 이력 (HANDOFF)
+# COSS자산관리 — 인수인계 (HANDOFF)
+
+> 기준: **2026-12-31** · 운영 배포본 **v1.1.54** (`ce005e3`) · 새 계정에서 이어 작업하기 위한 정리.
+> "확인 필요"로 적은 항목은 저장소 밖(Vercel·Google 시트·Apps Script) 상태라 코드로는 확인하지 못한 것입니다.
+
+## 1. 목적
+- 강원대 SDU COSS 사업단 **자산관리 웹앱**(데스크톱 + 갤럭시 태블릿 PWA). 엑셀 자산관리대장을 대체한다.
+- 운영 주소: https://jubilant-happiness-nine.vercel.app/
+- 데이터는 **Google Sheets**에 저장하고, 시트에 붙은 **Apps Script 웹앱**(`apps-script/Code.gs`)이 백엔드 역할을 한다.
+
+## 2. 새 계정에서 시작하기
+1. **권한 넘기기:** 새 계정이 저장소 `chaejung0606-source/jubilant-happiness`, Vercel 프로젝트, 데이터 구글시트와
+   그 Apps Script에 접근할 수 있어야 한다(협업자 추가 또는 소유 이전). 각각의 현재 소유 계정은 확인 필요.
+2. **먼저 읽을 문서:** `CLAUDE.md`(작업 규칙) → 이 문서 → `SHEETS-SETUP.md`(시트·Apps Script 설정) → `docs/로컬세션-요청.md`.
+3. **브랜치:** 기본 브랜치 `claude/what-were-you-doing-repo-endi9l` = **운영 배포 브랜치**. 여기에 push 하면 Vercel이 바로 운영에 배포한다.
+   그 밖의 브랜치는 Vercel 프리뷰만 만든다.
+4. **배포 절차:** 코드 수정 → `npm run qa`(lint → typecheck → build → smoke) 통과 → `npm run sync-version`
+   → 커밋 메시지 끝에 `— v1.1.NNN` → 기본 브랜치 push → 화면 푸터의 버전 번호가 올라갔는지 확인.
+5. **환경변수** (Vercel + 로컬 `.env.local`, 값은 저장소에 없음 — 커밋 금지):
+
+   | 이름 | 용도 |
+   |---|---|
+   | `SHEETS_API_URL` | Apps Script 웹앱 URL |
+   | `SHEETS_API_TOKEN` | 웹앱 토큰(Apps Script 스크립트 속성 `TOKEN`과 같은 값) |
+   | `AUTH_SECRET` | 로그인 세션 쿠키 서명 키. 없으면 코드의 개발용 기본값을 쓴다 → 운영에는 반드시 설정 |
+   | `SEED_ADMIN_USER` · `SEED_ADMIN_PW` | 부트스트랩 관리자(기본 `admin` / `admin1234`). 시트에 관리자 계정이 생기면 비활성 |
+   | `SHEETS_DOC_URL` | (선택) 구글시트 바로가기 폴백 주소 |
+
+6. **로컬 전용 작업**(`.env.local` 필요): `npm run apply:daesa`(대장 CSV → assets 탭), `npm run import:loans`(과거 대여대장 → loans 탭).
+   개인정보가 든 CSV는 커밋하지 않는다(.gitignore 처리됨). 웹앱은 클라우드 세션, 엑셀·대량 시트 쓰기는 로컬 세션이 맡는다.
+
+## 3. 주요 결정사항
+- **앱 전환 (2026-10):** 이전 앱 `legendary-umbrella`(Next.js + Supabase, `sadan-asset-platform.vercel.app`)에서 이 앱으로 옮겼다.
+  이전 앱은 별개 프로젝트이며 건드리지 않는다(아래 6절).
+- **저장소 = Google Sheets + Apps Script:** API 키·서비스 계정 없이 토큰으로 보호한다. 시트 열이 바뀌면 `Code.gs`의 `SCHEMA`를 고치고
+  Apps Script를 **"새 버전"으로** 다시 배포한다. "새 배포"를 만들면 웹앱 URL이 바뀌어 `SHEETS_API_URL`도 고쳐야 한다.
+- **구글시트 바로가기 (2026-10-27, 12-10 보강):** 시트 주소를 화면에서 입력받지 않는다. 읽는 순서는 Apps Script `?meta=1` →
+  `SHEETS_DOC_URL` → 코드 기본값(`DEFAULT_SHEET_URL`)이고, `docs.google.com` 주소만 링크로 쓴다.
+- **로그인 + 2권한 (2026-12-10):** 자산관리자(`admin`, 전체 메뉴) / 열린계정(`open`, 대여·반납만).
+  열린계정은 로그인 화면의 '대여반납하기'로 **비밀번호 없이** 들어간다. 계정은 시트 `accounts` 탭에 저장하고 비밀번호는 scrypt 해시로 둔다.
+- **버전 표기:** `1.1.NNN`, NNN ≈ 기본 브랜치 커밋 수(v1.1.28부터). 푸터·로그인·사이드바에 버전과 KST 빌드 시각을 표시한다.
+- **과거 대여내역:** 웹 입력 기능을 없애고 엑셀 대장 → `import:loans` 반입으로 정했다(v1.1.31).
+- **노트북(연번 1~45):** 관리번호 대신 연번으로 표시·검색·QR 인식한다.
+- **날짜:** 시트 값을 읽을 때 KST `YYYY-MM-DD`로 정규화한다(`kstDateOnly`, v1.1.50).
+- **화면:** 폰이 다크모드여도 항상 밝은 테마로 고정한다(v1.1.47~48).
+
+## 4. 진행 상황 (2026-12-31)
+- 운영 배포본은 v1.1.54(12-28). 기본 브랜치에 올라가지 않은 코드 변경은 없다.
+- 2026-12-31 이 브랜치 기준 `lint`(오류 0, 기존 경고 2) · `typecheck` · `build` 통과.
+- **메뉴별 기능**
+  - 대시보드
+  - 자산: 원장·상세·수정·삭제·내보내기, 관리번호 자동 채번, QR 라벨 인쇄(번호 범위·폼텍 CSV), 구글시트 바로가기
+  - 자산 대사: ERP 구매내역 ↔ 담당자 목록 비교, 결과 검토 후 관리대장에 일괄 반영
+  - 대여 및 반납: QR 카메라 스캔, 서명, 묶음 대여·반납, 재대여 차단, 노트북 현황 탭, 행 더블클릭 세부정보, 관리자 전용 대여 정보 수정
+  - 소모품 · 홍보물품
+  - 설정: 계정 생성·수정·삭제(아이디·이름·권한·비밀번호)
+- **원격 브랜치 정리 대상**
+  - `claude/asset-sheet-link`: 이미 병합됨 → 삭제 가능.
+  - `claude/vigilant-bardeen-y6ihy0`: 설정 화면에서 시트 주소를 입력받는 옛 시도. 위 결정과 반대이므로 **병합하지 말 것**.
+
+## 5. 남은 일 / 확인 필요 (우선순위순)
+1. **[높음·보안] 서버 액션 권한 재검증.**
+   - 세션을 직접 확인하지 않는 서버 액션:
+     - `src/app/settings/actions.ts`: 계정 생성·수정·삭제
+     - `src/app/assets/actions.ts`: 자산 등록·수정·삭제·일괄 반영
+     - `src/app/loans/actions.ts`: `updateLoanAction`을 뺀 나머지
+   - 미들웨어는 경로만 본다. 열린계정 세션은 비밀번호 없이 발급되고, 서버 액션은 어느 경로로도 호출될 수 있다.
+     그래서 열린계정으로 관리자 계정을 만드는 등의 일이 가능할 수 있다(코드를 읽고 내린 판단이며 실제로 재현하지는 않았다).
+   - 할 일: 각 액션에 `requireAdmin()` 또는 로그인 확인을 넣고, 테스트로 막히는지 확인한다.
+2. **[높음·확인 필요] Vercel에 `AUTH_SECRET`이 설정돼 있는지.** 없으면 저장소에 공개된 기본값으로 서명하므로 누구나 관리자 쿠키를 위조할 수 있다.
+3. **[중간·확인 필요] 부트스트랩 관리자 비밀번호.** 시트 `accounts` 탭에 관리자 계정이 있는지, `SEED_ADMIN_PW`를 바꿨는지 확인한다.
+   코드상 `accounts` 탭을 읽지 못하는 동안에는 기본 관리자 로그인이 다시 열린다.
+4. **[확인 필요] 운영 Apps Script가 최신 `Code.gs`인지**(meta·accounts·대여 반납자 열 포함). 아니면 `SHEETS-SETUP.md` 7)대로 "새 버전"으로 배포한다.
+5. **[확인 필요] `docs/로컬세션-요청.md`의 Path 1**(assets 재이관, RFID 교정 17건 · 연번 769~785)이 끝났는지. 문서는 11-17 상태 그대로다.
+6. **[문서] `CLAUDE.md` 갱신.**
+   - "로그인이 없어" 문구가 현재 상태와 맞지 않는다.
+   - 환경변수 목록에 `AUTH_SECRET` · `SEED_ADMIN_*` · `SHEETS_DOC_URL`이 빠져 있다.
+7. **[정리] lint 경고 2건**(`eslint.config.mjs` · `postcss.config.mjs`). 원래 있던 경고지만 `CLAUDE.md`의 "경고 0" 규칙과 맞지 않는다.
+8. **[정리]** 4절의 원격 브랜치 2개.
+9. **[보류]** '직원 사용 노트북' 집계: 데이터에 직원·학생 구분이 없어 v1.1.51에서 제외했다.
+
+## 6. 이전 앱(legendary-umbrella) — 참고
+- 운영 `sadan-asset-platform.vercel.app`, 프로덕션 브랜치 `claude/asset-management-platform-pvcyfm` @ `b041512`(v3.3.1).
+- 작업 브랜치 `claude/asset-management-platform-connection-5efppb` @ `5234c18`(v3.4.0, 자산 원장 구글시트 버튼):
+  2026-10-27 로컬 QA를 전부 통과했지만 **프로덕션에는 병합하지 않았다.** 실제로 쓰는 앱이 이 저장소로 정해졌기 때문이다.
+- 그쪽을 다시 손볼 일이 생기면 그 저장소 `CLAUDE.md`의 절차(프리뷰 스모크 → fast-forward 병합 → 프로덕션 스모크)를 따른다.
+
+---
+
+# 변경 이력
 
 플랫폼 버전은 `package.json`의 `version`(형식 `1.1.NNN`)이 기준입니다.
 배포 절차: **코드 수정 → `npm run sync-version` → 커밋(끝에 `— v1.1.NNN`) → 푸시**.
