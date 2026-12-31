@@ -6,6 +6,71 @@
 
 최신 순으로 버전별 한 줄씩 기록합니다.
 
+---
+
+## 새 세션 인계 (목적·결정·진행·남은 일)
+
+> 다른 계정/세션에서 이어받을 때 이 절만 읽으면 됩니다. (작성: 2026-12-31, 기준 버전 v1.1.54)
+
+### 목적 / 컨텍스트
+- **COSS자산관리** — 강원대 SDU COSS(데이터보안·활용 혁신융합대학) 사업단 **자산 관리 웹앱**.
+  자산 원장, QR 라벨, 대여·반납, 소모품, 홍보물품, 계정/권한을 한 곳에서 관리.
+- 라이브: **https://jubilant-happiness-nine.vercel.app**
+
+### 저장소 / 환경 (중요)
+- GitHub: **`chaejung0606-source/jubilant-happiness`**, 로컬 체크아웃 **`/home/user/jubilant-happiness`**.
+  ⚠️ 셸 기본 작업 디렉터리는 `/home/user/legendary-umbrella`(다른 프로젝트)일 수 있음 —
+  **모든 작업은 `/home/user/jubilant-happiness`에서** 수행할 것.
+- 작업 브랜치 **`claude/what-were-you-doing-repo-endi9l`** = 기본(default) = 프로덕션.
+  **이 브랜치에 push 하면 Vercel이 자동 배포**됩니다(별도 프로덕션 브랜치 없음).
+- 백엔드는 **Google Sheets + Apps Script**(`apps-script/Code.gs`). 시트 미연동 환경(로컬/프리뷰)에서는 더미로 폴백.
+
+### 스택 / 구조 요점
+- Next.js 15(App Router)·TS·Tailwind. 무광 세라믹(아이보리·민트) 디자인.
+- 데이터 계층: `src/data/index.ts`(조회+쓰기, `sheetWrite`) · `src/data/map.ts`(행↔타입, `kstDateOnly()`).
+- 서버 액션: `src/app/<area>/actions.ts`. 인증: HMAC 쿠키 `coss_session`(`src/lib/session.ts`),
+  역할 2종 **`admin`(자산관리자)·`open`(열린계정, 대여·반납만)**(`src/lib/roles.ts`).
+  미들웨어는 화면 경로만 보호 → **서버 액션은 각자 세션 확인**(예: `updateLoanAction`의 `requireAdmin()`).
+- 노트북: 대여풀 **연번 1~45** 체계(`src/lib/notebooks.ts`). 관리번호↔연번 매핑은 대장연번(관리번호 `[S]…`의 S) 기준.
+- QR 딥링크: `/l?c=<연번 or 관리번호>` → `/loans?code=…`(`src/app/l/route.ts`, `c`만 읽음).
+
+### 개발/배포 루틴
+- 푸시 전: **`npm run qa`**(= lint → typecheck → build → smoke 9/9) 전부 통과.
+- 버전: **`npm run sync-version`**(package.json patch +1, `v1.1.NNN`) → 커밋 → push → 푸터 버전으로 배포 확인.
+- 코드 변경 푸시 후 **Playwright 클릭테스트** 권장. (글로벌 설치 `/opt/node-tools`;
+  테스트는 프로젝트 디렉터리에서 `createRequire`로 `playwright` 로드. 로그인 쿠키 위조 페이로드 **`{u,r,exp(ms)}`**,
+  `AUTH_SECRET` 기본값 `coss-dev-secret-change-in-prod`.) 문서/주석만 바뀌면 클릭테스트 생략 가능.
+- 커밋 메시지 끝에 귀속 푸터 2줄(`Co-Authored-By: …`, `Claude-Session: …`) 유지.
+- **되돌리기 어려운 변경(스키마·마이그레이션·env·시드·운영데이터 대량 쓰기)은 QA와 무관하게 먼저 확인받기.**
+
+### 주요 결정사항
+- **취득일 하루 밀림**: 앱 읽기 단계에서 `kstDateOnly()`로 KST `YYYY-MM-DD` 정규화(표시·내보내기·QR·정렬).
+  **시트 원본 ISO 문자열은 그대로 둠**(사용자 결정 "지금상태로"). 원본 교정은 선택 사항(아래 남은 일 3).
+- **플랫폼 구글시트 자동 연동/자동 등록은 하지 않음**(사용자 결정). 자산 대조·분류는 로컬 세션에서 파일로만.
+- 대여 **정보 수정은 자산관리자(admin)만**(서버·클라이언트 양쪽 강제).
+- 노트북 라벨 연번은 **대여풀(1~45)에만**. 풀 밖 노트북(예 관리번호 904)은 연번이 없어 **관리번호로 표기 = 의도된 동작**.
+- QR 값에 `c`(딥링크) + `m`(전체 관리번호) + `r`(RFID) 포함. 노트북은 `c`=연번 → 연번·관리번호·RFID 3종 모두.
+
+### 진행 상황 (최근 세션, 모두 배포 완료)
+- v1.1.50 취득일 KST 정규화 + `apply:daesa --patch`(있는 열만 수정 모드)
+- v1.1.51 대여/반납 '노트북 현황' 탭(현재 대여/대여 가능) + RFID 검색
+- v1.1.52 대여/반납 행 더블클릭 세부정보 모달
+- v1.1.53 대여 정보 수정(자산관리자 전용, 서버 `requireAdmin`)
+- v1.1.54 QR 라벨에 관리번호·RFID·연번 포함
+- 현재 작업 트리 **클린**, 미저장 변경 없음(이 HANDOFF 갱신 제외).
+
+### 남은 일 / 후속 작업
+1. **대여 목록 테이블의 반납예정·대여일이 아직 ISO로 표시**됨(세부 모달·수정폼은 이미 KST). 자산 취득일과 동일하게
+   `getLoans`/`toLoanRow` 또는 테이블 렌더에 `kstDateOnly()` 적용 제안 — **사용자 결정 대기**.
+2. **작은 라벨(폼텍 3102·40칸) QR 스캔율** — 관리번호+RFID 추가로 코드 밀도↑. 인식 저하 시 QR 오류정정 레벨 조정
+   또는 큰 규격 **3105** 권장. (큰 규격은 문제 없음)
+3. **(선택) 시트 원본 취득일 953건 일괄 교정** — `npm run apply:daesa -- <CSV> --patch --commit`.
+   운영 데이터 대량 쓰기이므로 **사전 확인 필수**. 사용자는 현재 "그대로 두기" 선택.
+4. **자산 대조(로컬 세션) 결과 반영** — 분류/대조 결과 CSV를 `apply:daesa --patch`로 '있는 열만' 수정.
+   `--patch`는 관리번호로 찾아 지정 열만 덮어쓰고 미존재는 오류목록·CSV 중복은 중단(기본 미리보기, `--commit` 반영).
+
+---
+
 ## 변경 이력
 
 - **v1.1.54** (2026-12-28, QR 라벨에 관리번호·RFID·연번 포함) · QA 9/9 + 렌더테스트 4/4 통과
